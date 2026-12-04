@@ -1,0 +1,159 @@
+(function(){
+'use strict';
+const CATS=[
+ {id:'valves',fa:'شیرآلات',en:'Valves'},{id:'pumps',fa:'پمپ',en:'Pumps'},{id:'compressors',fa:'کمپرسور',en:'Compressors'},
+ {id:'gensets',fa:'دیزل ژنراتور',en:'Diesel Generators'},{id:'fasteners',fa:'پیچ و مهره',en:'Bolts & Nuts'},
+ {id:'pe',fa:'لوله و اتصالات PE',en:'PE Pipes & Fittings'},{id:'pvc',fa:'لوله و اتصالات PVC',en:'PVC Pipes & Fittings'},
+ {id:'ppr',fa:'لوله و اتصالات PPR',en:'PPR Pipes & Fittings'},{id:'ss',fa:'لوله و اتصالات استنلس استیل',en:'Stainless Steel Pipes & Fittings'},
+ {id:'steel',fa:'لوله و اتصالات فولادی',en:'Steel Pipes & Fittings'}];
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let PACKS=(window.RCAT_PACKS||[]).concat(LS.get('rcat_packs',[]));
+let FAM={},REC=[];
+function index(){FAM={};REC=[];PACKS.forEach(p=>{(p.families||[]).forEach(f=>FAM[f.id]=Object.assign({pack:p.pack},f));(p.records||[]).forEach(r=>REC.push(r))})}
+index();
+let basket=LS.get('rcat_basket',[]);
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=x=>x==null?'—':(Math.round(x*1000)/1000).toString();
+const catName=id=>(CATS.find(c=>c.id===id)||{fa:id,en:id});
+const catLabel=c=>`${c.fa} <span class="en">(${c.en})</span>`;
+function famRecords(fid){return REC.filter(r=>r.family===fid)}
+function uniq(a){return [...new Set(a)].sort((x,y)=>x-y)}
+function count(){$('#bcount').textContent=basket.length}
+function saveB(){LS.set('rcat_basket',basket);count()}
+count();
+
+/* ---------------- views ---------------- */
+const RC=window.RC={};
+let state={v:'home'};
+RC.go=(v,o)=>{state=Object.assign({v},o||{});render();window.scrollTo(0,0)};
+function render(){({home,cat,family,basket:basketView,compare}[state.v]||home)()}
+
+function home(){
+ const q=(state.q||'').toLowerCase();
+ let h=`<div class="search"><input id="q" placeholder="جستجو: Gate Valve ، Butterfly ، BVF4 ، DN300 …" value="${esc(state.q||'')}"><button class="btn" onclick="RC.search()">جستجو</button></div>`;
+ if(q){const hits=Object.values(FAM).filter(f=>[f.id,f.name_en,f.name_fa,f.type_en,f.type_fa,(f.keywords||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  h+=`<h2 class="sec">نتایج جستجو</h2>`+(hits.length?`<div class="grid">${hits.map(famTile).join('')}</div>`:`<div class="card na">موردی یافت نشد. فقط مدل‌های موجود در کاتالوگ‌های بارگذاری‌شده جستجو می‌شوند.</div>`)}
+ h+=`<h2 class="sec">دسته‌ها <span class="en">(Categories)</span></h2><div class="grid">`+CATS.map(c=>{const n=Object.values(FAM).filter(f=>f.category===c.id).length;
+  return `<button class="tile ${n?'on':'off'}" onclick="RC.go('cat',{c:'${c.id}'})"><i>${n?n+' خانواده':'بارگذاری کاتالوگ'}</i><b>${catLabel(c)}</b><span>${n?'مشاهده مدل‌ها':'هنوز کاتالوگی بارگذاری نشده'}</span></button>`}).join('')+`</div>`;
+ h+=`<h2 class="sec">ابزارها</h2><div class="row"><button class="btn y" onclick="RC.go('compare')">مقایسهٔ دو مدل</button><button class="btn o" onclick="RC.importDlg()">بارگذاری کاتالوگ جدید (JSON)</button><button class="btn o" onclick="RC.go('basket')">سبد پروژه و BOM</button></div>`;
+ app.innerHTML=h;const qi=$('#q');qi.addEventListener('keydown',e=>{if(e.key==='Enter')RC.search()})}
+RC.search=()=>{state.q=$('#q').value.trim();render()};
+function famTile(f){return `<button class="tile on" onclick="RC.go('family',{f:'${f.id}'})"><i>${esc(f.id)}</i><b>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span></b><span class="en">${esc(f.name_en)}</span></button>`}
+function cat(){const c=catName(state.c),fs=Object.values(FAM).filter(f=>f.category===state.c);
+ let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › ${catLabel(c)}</div>`;
+ h+=fs.length?`<div class="grid">${fs.map(famTile).join('')}</div>`:`<div class="card"><h3>کاتالوگی برای این دسته بارگذاری نشده</h3>فایل داده (JSON) این کاتالوگ را بارگذاری کنید؛ پس از آن مدل‌ها و سازگاری خودکار با سایر دسته‌ها فعال می‌شود.<div class="row" style="margin-top:8px"><button class="btn" onclick="RC.importDlg()">بارگذاری کاتالوگ</button></div></div>`;
+ app.innerHTML=h}
+
+/* ---------------- family / result ---------------- */
+function sel(id,label,opts,cur,fn){return `<div class="sel"><small>${label}</small><select id="${id}" onchange="${fn}">${opts.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(cur)?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>`}
+function ensureSel(s,fid){const f=FAM[fid],rs=famRecords(fid);
+ const vars=Object.keys(f.variants||{});if(!s.var||!vars.includes(s.var))s.var=vars[0];
+ let pns=uniq(rs.filter(r=>r.variant===s.var).map(r=>r.pn));if(!pns.includes(+s.pn))s.pn=pns.includes(10)?10:pns[0];
+ let dns=uniq(rs.filter(r=>r.variant===s.var&&r.pn==s.pn).map(r=>r.dn));if(!dns.includes(+s.dn))s.dn=dns.includes(300)?300:dns[0];
+ s.pn=+s.pn;s.dn=+s.dn;return {vars,pns,dns}}
+function findRec(fid,v,pn,dn){return REC.find(r=>r.family===fid&&r.variant===v&&r.pn===pn&&r.dn===dn)}
+function zetaOf(f,pn,dn){const z=f.zeta;if(!z)return null;const arr=z['PN'+pn];if(!arr)return null;const i=z.dn.indexOf(dn);return i<0?null:arr[i]}
+function A(dn){return Math.PI/4*(dn/1000)**2}
+function family(){const f=FAM[state.f];if(!f){return home()}
+ const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=catName(f.category);
+ let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › <a onclick="RC.go('cat',{c:'${c.id}'})">${c.fa}</a> › ${esc(f.type_fa)} › <b>${esc(f.id)}</b></div>`;
+ h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">سازنده: ${esc(f.pack.manufacturer)} · کد کاتالوگ: <span class="en">${esc(f.code)}</span> · محدوده در کاتالوگ: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
+ h+=`<div class="pick">`+sel('sv','نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn','فشار نامی (PN)',pns.map(p=>({v:p,t:'PN '+p})),s.pn,'RC.pick()')+sel('sdn','سایز (DN)',dns.map(d=>({v:d,t:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
+ if(!r){h+=`<div class="card na">این ترکیب در کاتالوگ موجود نیست.</div>`}else{
+  const vr=f.variants[s.var],D=f.dimdefs;
+  h+=`<div class="card two"><div><h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing"></div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
+  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">DN ${r.dn} / PN ${r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
+   vr.cols.map(k=>`<div><small class="en">${esc(D[k].sym)}${D[k].unit?' ('+D[k].unit+')':''}</small><b>${fmt(r.dims[k])}</b><small>${D[k].fa}</small></div>`).join('')+
+   `<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div></div>
+   <div class="src">منبع: ${esc(f.pack.manufacturer)} — <span class="en">${esc(r.src.code)}</span> — صفحهٔ کاتالوگ ${r.src.catalog_page} (صفحهٔ PDF ${r.src.pdf_page})</div></div>`;
+  const z=zetaOf(f,r.pn,r.dn);
+  h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
+   <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>':''}</span></div><div id="cres" class="row" style="margin-top:8px"></div>
+   <div class="src">فرمول‌ها طبق کاتالوگ: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده). ζ: ${esc(f.zeta.source.code)} صفحهٔ ${f.zeta.source.catalog_page}.</div></div>`;
+  h+=compatHTML(r);
+  h+=`<div class="row noprint"><button class="btn" onclick="RC.add()">+ افزودن به سبد پروژه</button><button class="btn y" onclick="RC.go('compare',{a:{f:'${f.id}',v:'${s.var}',pn:${s.pn},dn:${s.dn}}})">مقایسه با مدل دیگر</button>
+   <button class="btn o" onclick="RC.exp('pdf','one')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','one')">Excel</button><button class="btn o" onclick="RC.exp('docx','one')">Word</button></div>`}
+ app.innerHTML=h;RC.calc()}
+RC.pick=()=>{state.var=$('#sv').value;state.pn=+$('#spn').value;state.dn=+$('#sdn').value;render()};
+RC.calc=()=>{const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;if(!(Q>=0)){el.innerHTML='';return}
+ const v=Q/3600/A(state.dn),z=zetaOf(f,state.pn,state.dn);let h=`<span>سرعت V = <b class="num">${v.toFixed(2)}</b> m/s</span>`;
+ if(z!=null){const dH=z*v*v/19.62,dP=dH*9.81*1000/1e5,Kv=3600*A(state.dn)*Math.sqrt(200/z);
+  h+=`<span>ΔH = <b class="num">${dH.toFixed(3)}</b> m</span><span>ΔP = <b class="num">${dP.toFixed(4)}</b> bar</span><span>Kv(محاسبه‌شده) ≈ <b class="num">${Math.round(Kv)}</b> m³/h</span>`}
+ el.innerHTML=h};
+RC.add=()=>{const k=basket.find(b=>b.f===state.f&&b.v===state.var&&b.pn===state.pn&&b.dn===state.dn);if(k)k.qty++;else basket.push({f:state.f,v:state.var,pn:state.pn,dn:state.dn,qty:1});saveB();toast('به سبد افزوده شد')};
+function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7E100D;color:#FEF650;padding:10px 20px;border-radius:20px;font-weight:800;z-index:9';document.body.appendChild(d);setTimeout(()=>d.remove(),1600)}
+
+/* -------- compatibility engine: matches by connection signature -------- */
+function compat(r){if(!r.conn)return[];const c=r.conn;
+ return REC.filter(o=>o!==r&&o.family!==r.family&&o.conn&&o.conn.dn===c.dn&&o.conn.pn===c.pn).map(o=>{
+  const both=['OK','n','d2'].every(k=>o.conn[k]!=null&&c[k]!=null);const exact=both&&['OK','n','d2'].every(k=>o.conn[k]===c[k]);return {o,exact,both}})}
+function compatHTML(r){const c=r.conn,m=compat(r);
+ let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn} · ØK ${c.OK} · ${c.n}×Ød2 ${c.d2}</span>`;
+ if(!m.length)h+=`<br><span class="na">هنوز کاتالوگ فلنج، پمپ یا شیر دیگری با این مشخصات بارگذاری نشده است. با بارگذاری کاتالوگ جدید، موارد هم‌اتصال اینجا فهرست می‌شوند.</span></div>`;
+ else{const by={};m.forEach(x=>{(by[x.o.cat||FAM[x.o.family].category]=by[x.o.cat||FAM[x.o.family].category]||[]).push(x)});
+  h+=`</div>`+Object.keys(by).map(k=>`<h3 style="margin-top:10px">${catLabel(catName(k))}</h3><table><tr><th>مدل</th><th>نوع</th><th>تطابق</th></tr>`+by[k].map(x=>{const f=FAM[x.o.family];return `<tr><td class="en"><a style="cursor:pointer;color:#7E100D" onclick="RC.go('family',{f:'${f.id}',var:'${x.o.variant}',pn:${x.o.pn},dn:${x.o.dn}})">${esc(f.id)}</a></td><td>${esc(f.type_fa)} (${esc(f.type_en)})</td><td>${x.exact?'کامل (ØK/n/Ød2)':x.both?'فقط DN/PN (پیچ‌بندی متفاوت)':'DN/PN'}</td></tr>`}).join('')+`</table>`).join('')}
+ return h+`</div>`}
+
+/* ---------------- compare ---------------- */
+function cmpPick(i){const s=state['s'+i]=state['s'+i]||{f:Object.keys(FAM)[0]};ensureSel(s,s.f);return s}
+function cmpSel(i){const s=cmpPick(i),f=FAM[s.f],{vars,pns,dns}=ensureSel(s,s.f);
+ return `<div class="card"><h3>مدل ${i}</h3><div class="pick">`+sel('f'+i,'مدل',Object.values(FAM).map(x=>({v:x.id,t:x.id+' — '+x.type_en})),s.f,`RC.cp(${i},'f')`)+sel('v'+i,'عملگر',vars.map(v=>({v,t:v})),s.var,`RC.cp(${i},'v')`)+sel('p'+i,'PN',pns.map(p=>({v:p,t:'PN '+p})),s.pn,`RC.cp(${i},'p')`)+sel('d'+i,'DN',dns.map(d=>({v:d,t:'DN '+d})),s.dn,`RC.cp(${i},'d')`)+`</div></div>`}
+RC.cp=(i,k)=>{const s=state['s'+i];if(k==='f'){s.f=$('#f'+i).value;delete s.var}else if(k==='v')s.var=$('#v'+i).value;else if(k==='p')s.pn=+$('#p'+i).value;else s.dn=+$('#d'+i).value;render()};
+function compare(){if(state.a&&!state.s1){state.s1={f:state.a.f,var:state.a.v,pn:state.a.pn,dn:state.a.dn}}
+ if(!Object.keys(FAM).length){app.innerHTML='<div class="card na">داده‌ای بارگذاری نشده است.</div>';return}
+ let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › مقایسهٔ دو مدل</div><div class="two">${cmpSel(1)}${cmpSel(2)}</div>`;
+ const R=[1,2].map(i=>{const s=state['s'+i];return {s,r:findRec(s.f,s.var,s.pn,s.dn)}});
+ if(R[0].r&&R[1].r){const keys=[];R.forEach(x=>FAM[x.s.f].variants[x.s.var].cols.forEach(k=>{if(!keys.includes(k))keys.push(k)}));
+  const D=(f,k)=>FAM[f].dimdefs[k];
+  h+=`<div class="card"><table><tr><th>پارامتر</th><th class="en">${esc(R[0].s.f)} ${esc(R[0].s.var)} DN${R[0].s.dn}/PN${R[0].s.pn}</th><th class="en">${esc(R[1].s.f)} ${esc(R[1].s.var)} DN${R[1].s.dn}/PN${R[1].s.pn}</th></tr>`+
+  keys.map(k=>`<tr><td><span class="en">${esc((D(R[0].s.f,k)||D(R[1].s.f,k)).sym)}</span> ${(D(R[0].s.f,k)||D(R[1].s.f,k)).fa}</td>${R.map(x=>{const v=x.r.dims[k];return `<td class="v">${v==null?'<span class="na">—</span>':fmt(v)}</td>`}).join('')}</tr>`).join('')+
+  `<tr><td>وزن (kg)</td>${R.map(x=>`<td class="v">${fmt(x.r.weight_kg)}</td>`).join('')}</tr><tr><td>ζ</td>${R.map(x=>{const z=zetaOf(FAM[x.s.f],x.s.pn,x.s.dn);return `<td class="v">${z==null?'<span class="na">در کاتالوگ نیست</span>':z}</td>`}).join('')}</tr></table><div class="src">«—» یعنی این پارامتر برای آن مدل در کاتالوگ نیست. منبع: ${esc(R[0].r.src.code)}.</div></div>`}
+ else h+=`<div class="card na">یکی از ترکیب‌ها در کاتالوگ موجود نیست.</div>`;
+ app.innerHTML=h}
+
+/* ---------------- basket ---------------- */
+function bomRows(){return basket.map((b,i)=>{const f=FAM[b.f],r=findRec(b.f,b.v,b.pn,b.dn);return {i:i+1,f,b,r}})}
+function basketView(){const rows=bomRows();let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › سبد پروژه (BOM)</div>`;
+ if(!rows.length)h+=`<div class="card na">سبد خالی است. از صفحهٔ هر مدل «افزودن به سبد پروژه» را بزنید.</div>`;
+ else{let tw=0;h+=`<div class="card"><table><tr><th>#</th><th>مدل</th><th>عملگر</th><th>DN</th><th>PN</th><th>تعداد</th><th>وزن واحد (kg)</th><th>وزن کل (kg)</th><th></th></tr>`+rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return `<tr><td>${x.i}</td><td class="en">${esc(x.f.id)} — ${esc(x.f.type_en)}</td><td class="en">${esc(x.b.v)}</td><td class="v">${x.b.dn}</td><td class="v">${x.b.pn}</td><td><input type="number" min="1" value="${x.b.qty}" style="width:64px" onchange="RC.qty(${x.i-1},this.value)"></td><td class="v">${fmt(w)}</td><td class="v">${w?fmt(w*x.b.qty):'—'}</td><td><button class="btn o" onclick="RC.del(${x.i-1})">حذف</button></td></tr>`}).join('')+`<tr><th colspan="7">جمع وزن</th><th class="v">${fmt(tw)}</th><th></th></tr></table></div>
+  <div class="row noprint"><button class="btn o" onclick="RC.exp('pdf','bom')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','bom')">Excel</button><button class="btn o" onclick="RC.exp('docx','bom')">Word</button><button class="btn o" onclick="if(confirm('سبد پاک شود؟')){RC.clear()}">پاک‌کردن سبد</button></div>`}
+ app.innerHTML=h}
+RC.qty=(i,v)=>{basket[i].qty=Math.max(1,parseInt(v)||1);saveB();render()};RC.del=i=>{basket.splice(i,1);saveB();render()};RC.clear=()=>{basket=[];saveB();render()};
+
+/* ---------------- exports (PDF / Excel / Word) ---------------- */
+function report(kind){
+ if(kind==='one'){const f=FAM[state.f],r=findRec(state.f,state.var,state.pn,state.dn),vr=f.variants[state.var],z=zetaOf(f,r.pn,r.dn);
+  return {title:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
+   sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])},
+    {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])}],
+   foot:`Source: ${f.pack.manufacturer} ${r.src.code}, catalog p.${r.src.catalog_page} (PDF p.${r.src.pdf_page})`}}
+ const rows=bomRows();let tw=0;
+ return {title:'Bill of Materials — صورت مواد پروژه',sub:'',file:'RCatalog_BOM',sections:[{title:'BOM',head:['#','Item','Actuator','DN','PN','Qty','Unit wt (kg)','Total wt (kg)','Source'],
+  rows:rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return [x.i,`${x.f.id} — ${x.f.type_en}`,x.b.v,x.b.dn,x.b.pn,x.b.qty,fmt(w),w?fmt(w*x.b.qty):'—',x.r?`${x.r.src.code} p.${x.r.src.catalog_page}`:'—']}).concat([['','Total weight','','','','','',fmt(tw),'']])}],foot:'Data from manufacturer catalogs; verify before purchase.'}}
+RC.exp=async(t,k)=>{const rp=report(k),dt=new Date().toLocaleDateString('fa-IR');
+ if(t==='xlsx'){const sh=rp.sections.map((s,i)=>({name:(s.title.split('/')[0].trim())||'Sheet'+(i+1),rows:[[rp.title],[rp.sub],[],s.head].concat(s.rows,[[],[rp.foot]]),widths:s.head.map((_,j)=>j===1||j===2?40:16)}));dl(MiniXLSX.blob(sh),rp.file+'.xlsx')}
+ else if(t==='docx'){const D=docx,F='B Nazanin';const run=(x,o)=>new D.TextRun(Object.assign({text:String(x),font:F,rightToLeft:true},o||{}));
+  const P=(x,o)=>new D.Paragraph({bidirectional:true,alignment:D.AlignmentType.RIGHT,spacing:{after:80},children:[run(x,o)]});
+  const kids=[P(rp.title,{bold:true,size:32,color:'7E100D'})];if(rp.sub)kids.push(P(rp.sub,{size:22}));kids.push(P('Rostampour Catalog · '+dt,{size:18,color:'7A5D5B'}));
+  const bd={style:D.BorderStyle.SINGLE,size:4,color:'EAD6D4'},bds={top:bd,bottom:bd,left:bd,right:bd};
+  rp.sections.forEach(s=>{kids.push(P(s.title,{bold:true,size:26,color:'7E100D'}));const cell=(x,h)=>new D.TableCell({borders:bds,shading:h?{type:D.ShadingType.CLEAR,fill:'7E100D',color:'auto'}:undefined,children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[run(x,{size:18,bold:h,color:h?'FEFEFE':'2B1514'})]})]});
+   kids.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},visuallyRightToLeft:true,rows:[new D.TableRow({tableHeader:true,children:s.head.map(x=>cell(x,true))})].concat(s.rows.map(r=>new D.TableRow({children:r.map(x=>cell(x,false)||cell('',false))})))}));kids.push(P(''))});
+  kids.push(P(rp.foot,{size:16,color:'7A5D5B'}));
+  const doc=new D.Document({styles:{default:{document:{run:{font:F,rightToLeft:true}}}},sections:[{properties:{page:{margin:{top:700,bottom:700,left:700,right:700}}},children:kids}]});
+  const blob=await D.Packer.toBlob(doc);dl(blob,rp.file+'.docx')}
+ else{const w=document.createElement('iframe');w.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(w);
+  const d=w.contentDocument;d.open();d.write(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><title>${esc(rp.file)}</title><style>body{font-family:"B Nazanin","Nazanin",Tahoma,sans-serif;color:#2b1514;padding:14mm}h1{color:#7E100D;font-size:22px;margin:0}h2{color:#fff;background:#7E100D;padding:4px 10px;font-size:16px;margin:16px 0 6px}table{width:100%;border-collapse:collapse;font-size:13px}th{background:#f7ebea;color:#7E100D}th,td{border:1px solid #ead6d4;padding:4px 6px;text-align:center}.f{font-size:11px;color:#7a5d5b;margin-top:10px}.en{direction:ltr}</style><h1>${esc(rp.title)}</h1><div>${esc(rp.sub)}</div><div class="f">Rostampour Catalog · ${dt}</div>${rp.sections.map(s=>`<h2>${esc(s.title)}</h2><table><tr>${s.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}<div class="f">${esc(rp.foot)}</div>`);d.close();
+  setTimeout(()=>{w.contentWindow.focus();w.contentWindow.print();setTimeout(()=>w.remove(),2000)},300)}};
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+
+/* ---------------- import catalog pack ---------------- */
+RC.importDlg=()=>{const d=$('#dlg');d.innerHTML=`<h3 style="color:#7E100D;margin-top:0">بارگذاری کاتالوگ جدید</h3><p>فایل داده (JSON) با ساختار زیر را انتخاب کنید. هر ردیف باید <b>source</b> (کد و صفحهٔ کاتالوگ) و برای تطبیق خودکار، <b class="en">conn: {std, dn, pn, OD, OK, n, d2}</b> داشته باشد.</p><pre class="en" style="font-size:12px;background:#f7ebea;padding:8px;border-radius:8px;overflow:auto">{ "pack":{id,category,manufacturer},
+  "families":[{id,category,type_en,type_fa,name_en,name_fa,standards,variants,dimdefs,...}],
+  "records":[{family,variant,pn,dn,dims,weight_kg,conn,src}] }</pre><input type="file" id="pf" accept=".json"><div class="row" style="margin-top:10px"><button class="btn" onclick="RC.doImport()">بارگذاری</button><button class="btn o" onclick="document.getElementById('dlg').close()">بستن</button></div><div id="pmsg" class="src"></div>`;d.showModal()};
+RC.doImport=async()=>{const f=$('#pf').files[0],m=$('#pmsg');if(!f){m.textContent='فایلی انتخاب نشده.';return}
+ try{const p=JSON.parse(await f.text());if(!p.pack||!p.pack.id||!Array.isArray(p.families)||!Array.isArray(p.records))throw 'ساختار فایل معتبر نیست';
+  if(p.records.some(r=>!r.src||!r.src.code))throw 'هر ردیف باید منبع (src.code) داشته باشد';
+  const saved=LS.get('rcat_packs',[]).filter(x=>x.pack.id!==p.pack.id);saved.push(p);LS.set('rcat_packs',saved);PACKS=(window.RCAT_PACKS||[]).filter(x=>x.pack.id!==p.pack.id).concat(saved);index();m.textContent='بارگذاری شد: '+p.records.length+' ردیف';setTimeout(()=>{$('#dlg').close();render()},700)}catch(e){m.textContent='خطا: '+e}};
+render();
+})();
