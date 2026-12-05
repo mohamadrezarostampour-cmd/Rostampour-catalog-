@@ -50,3 +50,10 @@ dialog{border:0;border-radius:16px;max-width:620px;width:92%;padding:18px;font-f
 dialog::backdrop{background:#0006}
 footer{text-align:center;color:var(--mut);font-size:13px;margin-top:30px}
 @media print{header.top,.search,.noprint,.btn,.pill,.chips,.pick{display:none!important}body{background:#fff}.card{break-inside:avoid}}
+
+#login{display:none;position:fixed;inset:0;z-index:99;background:linear-gradient(140deg,#7E100D,#a6221d);align-items:center;justify-content:center}
+body.locked #login{display:flex}body.locked header.top,body.locked main,body.locked footer{display:none}
+.lbox{background:#FEFEFE;border-radius:20px;padding:26px;width:min(92%,360px);display:flex;flex-direction:column;gap:12px;text-align:center;box-shadow:0 20px 60px #0006}
+.lbox img{width:84px;height:84px;border-radius:18px;margin:0 auto}.lbox h2{margin:0;color:#7E100D;font-family:Arial,sans-serif}
+.lbox input[type=text],.lbox input[type=password],.lbox input:not([type]){font:inherit;font-size:18px;padding:11px 14px;border:2px solid #ead6d4;border-radius:12px;direction:ltr;text-align:center}
+.lbox label{font-size:14px;color:#7a5d5b}#lmsg{color:#a6221d;font-weight:800;min-height:22px}
