@@ -57,3 +57,17 @@ body.locked #login{display:flex}body.locked header.top,body.locked main,body.loc
 .lbox img{width:84px;height:84px;border-radius:18px;margin:0 auto}.lbox h2{margin:0;color:#7E100D;font-family:Arial,sans-serif}
 .lbox input[type=text],.lbox input[type=password],.lbox input:not([type]){font:inherit;font-size:18px;padding:11px 14px;border:2px solid #ead6d4;border-radius:12px;direction:ltr;text-align:center}
 .lbox label{font-size:14px;color:#7a5d5b}#lmsg{color:#a6221d;font-weight:800;min-height:22px}
+
+.lring{margin-top:14px!important;position:relative;width:112px;height:112px;margin:0 auto;animation:lfloat 3s ease-in-out infinite}
+.lring::before{content:"";position:absolute;inset:-8px;border-radius:50%;border:3px solid transparent;border-top-color:#7E100D;border-right-color:#FEF650;animation:lspin 1.6s linear infinite}
+.lring::after{content:"";position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,#FEF65066,transparent 70%);animation:lpulse 2.4s ease-in-out infinite;z-index:-1}
+.lring img{width:112px;height:112px;border-radius:24px;animation:lpop 1s cubic-bezier(.2,1.6,.4,1) both}
+.ltitle{display:flex;justify-content:center;flex-wrap:wrap;direction:ltr}
+.ltitle span{display:inline-block;opacity:0;transform:translateY(14px);animation:lletter .5s ease forwards;white-space:pre}
+.ltitle span:nth-child(n){animation-delay:calc(var(--i,0)*60ms + .4s)}
+.lsub{font-family:Arial,sans-serif;font-size:12px;color:#7a5d5b;letter-spacing:1px;opacity:0;animation:lletter .6s ease 1.7s forwards;direction:ltr}
+@keyframes lspin{to{transform:rotate(360deg)}}@keyframes lfloat{50%{transform:translateY(-6px)}}@keyframes lpulse{50%{opacity:.35;transform:scale(1.15)}}
+@keyframes lpop{0%{transform:scale(.3) rotate(-25deg);opacity:0}100%{transform:none;opacity:1}}@keyframes lletter{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.lring,.lring::before,.lring::after,.lring img,.ltitle span,.lsub{animation:none;opacity:1;transform:none}}
+.chartimg{max-width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}

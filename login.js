@@ -17,6 +17,7 @@
  function authed(){try{return localStorage.getItem('rcat_auth')===OK||sessionStorage.getItem('rcat_auth')===OK}catch(e){return false}}
  const ov=document.getElementById('login'),m=document.getElementById('app');
  function show(){document.body.classList.remove('locked')}
+ document.querySelectorAll('.ltitle span').forEach((s,i)=>s.style.setProperty('--i',i));
  if(authed()){show();return}
  document.body.classList.add('locked');
  document.getElementById('lgo').onclick=go;document.getElementById('lp').onkeydown=e=>{if(e.key==='Enter')go()};

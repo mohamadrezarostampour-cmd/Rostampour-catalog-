@@ -45,6 +45,21 @@ function cat(){const c=catName(state.c),fs=Object.values(FAM).filter(f=>f.catego
  h+=fs.length?`<div class="grid">${fs.map(famTile).join('')}</div>`:`<div class="card"><h3>کاتالوگی برای این دسته بارگذاری نشده</h3>فایل داده (JSON) این کاتالوگ را بارگذاری کنید؛ پس از آن مدل‌ها و سازگاری خودکار با سایر دسته‌ها فعال می‌شود.<div class="row" style="margin-top:8px"><button class="btn" onclick="RC.importDlg()">بارگذاری کاتالوگ</button></div></div>`;
  app.innerHTML=h}
 
+
+/* -------- computed pressure-drop chart (canvas -> PNG data URL) -------- */
+function pdChart(dn,z,Q,pn){const W=900,H=470,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);const L=78,R=24,T=46,B=62,pw=W-L-R,ph=H-T-B;
+ const vmax=Math.max(4,(Q>0?Q/3600/A(dn)*1.5:4)),Qmax=vmax*A(dn)*3600,dp=q=>{const v=q/3600/A(dn);return z*v*v/19.62*9.81*1000/1e5},ymax0=dp(Qmax);
+ const nice=v=>{const e=Math.pow(10,Math.floor(Math.log10(v))),m=v/e;return(m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*e};const xmax=nice(Qmax),ymax=nice(dp(xmax)*1.02);
+ const X=q=>L+q/xmax*pw,Y=p=>T+ph-p/ymax*ph;g.font='14px Arial';g.textBaseline='middle';
+ g.strokeStyle='#ead6d4';g.fillStyle='#7a5d5b';for(let i=0;i<=5;i++){const p=ymax*i/5,y=Y(p);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.textAlign='right';g.fillText(+p.toPrecision(3)+'',L-8,y);
+  const q=xmax*i/5,x=X(q);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.textAlign='center';g.fillText(Math.round(q)+'',x,T+ph+16)}
+ g.strokeStyle='#7E100D';g.lineWidth=3;g.beginPath();for(let i=0;i<=80;i++){const q=xmax*i/80,x=X(q),y=Y(dp(q));i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+ if(Q>0&&Q<=xmax){const x=X(Q),y=Y(dp(Q));g.fillStyle='#FEF650';g.strokeStyle='#7E100D';g.lineWidth=3;g.beginPath();g.arc(x,y,8,0,7);g.fill();g.stroke();g.fillStyle='#2b1514';g.font='bold 15px Arial';g.textAlign=x>W*.6?'right':'left';g.fillText('Q='+Q+' m3/h, dP='+dp(Q).toFixed(4)+' bar',x+(x>W*.6?-14:14),y-34)}
+ g.fillStyle='#7E100D';g.font='bold 17px Arial';g.textAlign='left';g.fillText('Pressure drop vs. flow - DN '+dn+' / PN '+pn+'  (zeta = '+z+', fully open)',L,20);
+ g.fillStyle='#2b1514';g.font='14px Arial';g.textAlign='center';g.fillText('Flow Q (m3/h)',L+pw/2,H-14);g.save();g.translate(18,T+ph/2);g.rotate(-Math.PI/2);g.fillText('dP (bar)',0,0);g.restore();
+ g.strokeStyle='#2b1514';g.lineWidth=1.5;g.strokeRect(L,T,pw,ph);return c.toDataURL('image/png')}
+
 /* ---------------- family / result ---------------- */
 function sel(id,label,opts,cur,fn){return `<div class="sel"><small>${label}</small><select id="${id}" onchange="${fn}">${opts.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(cur)?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>`}
 function ensureSel(s,fid){const f=FAM[fid],rs=famRecords(fid);
@@ -69,14 +84,15 @@ function family(){const f=FAM[state.f];if(!f){return home()}
    <div class="src">منبع: ${esc(f.pack.manufacturer)} — <span class="en">${esc(r.src.code)}</span> — صفحهٔ کاتالوگ ${r.src.catalog_page} (صفحهٔ PDF ${r.src.pdf_page})</div></div>`;
   const z=zetaOf(f,r.pn,r.dn);
   h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
-   <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>':''}</span></div><div id="cres" class="row" style="margin-top:8px"></div>
+   <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>':''}</span></div><div id="cres" class="row" style="margin-top:8px"></div><div style="margin-top:8px"><img id="pdchart" class="chartimg" alt="pressure drop chart" style="display:none"></div>
    <div class="src">فرمول‌ها طبق کاتالوگ: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده). ζ: ${esc(f.zeta.source.code)} صفحهٔ ${f.zeta.source.catalog_page}.</div></div>`;
+  if((f.charts||[]).length)h+=`<div class="card"><h3>نمودارهای کاتالوگ <span class="en">(Catalog charts)</span></h3><div class="charts">${f.charts.map(ch=>`<div><img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}<br>${esc(f.pack.manufacturer)} — <span class="en">${esc(ch.src.code)}</span> — صفحهٔ کاتالوگ ${ch.src.catalog_page}</div></div>`).join('')}</div></div>`;
   h+=compatHTML(r);
   h+=`<div class="row noprint"><button class="btn" onclick="RC.add()">+ افزودن به سبد پروژه</button><button class="btn y" onclick="RC.go('compare',{a:{f:'${f.id}',v:'${s.var}',pn:${s.pn},dn:${s.dn}}})">مقایسه با مدل دیگر</button>
    <button class="btn o" onclick="RC.exp('pdf','one')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','one')">Excel</button><button class="btn o" onclick="RC.exp('docx','one')">Word</button></div>`}
  app.innerHTML=h;RC.calc()}
 RC.pick=()=>{state.var=$('#sv').value;state.pn=+$('#spn').value;state.dn=+$('#sdn').value;render()};
-RC.calc=()=>{const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;if(!(Q>=0)){el.innerHTML='';return}
+RC.calc=()=>{const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;const ci=$('#pdchart'),zz=zetaOf(f,state.pn,state.dn);if(ci){if(zz!=null){ci.src=pdChart(state.dn,zz,Q>0?Q:0,state.pn);ci.style.display=''}else ci.style.display='none'}if(!(Q>=0)){el.innerHTML='';return}
  const v=Q/3600/A(state.dn),z=zetaOf(f,state.pn,state.dn);let h=`<span>سرعت V = <b class="num">${v.toFixed(2)}</b> m/s</span>`;
  if(z!=null){const dH=z*v*v/19.62,dP=dH*9.81*1000/1e5,Kv=3600*A(state.dn)*Math.sqrt(200/z);
   h+=`<span>ΔH = <b class="num">${dH.toFixed(3)}</b> m</span><span>ΔP = <b class="num">${dP.toFixed(4)}</b> bar</span><span>Kv(محاسبه‌شده) ≈ <b class="num">${Math.round(Kv)}</b> m³/h</span>`}
@@ -126,24 +142,35 @@ function report(kind){
  if(kind==='one'){const f=FAM[state.f],r=findRec(state.f,state.var,state.pn,state.dn),vr=f.variants[state.var],z=zetaOf(f,r.pn,r.dn);
   return {title:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
    sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])},
-    {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])}],
+    {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])},
+    {title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img},
+    ...(z!=null?[{title:'Pressure drop chart (calculated) / نمودار افت فشار',img:pdChart(r.dn,z,state.q>0?state.q:0,r.pn)}]:[]),
+    ...(f.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img,note:'Source: '+ch.src.code+' p.'+ch.src.catalog_page}))],
    foot:`Source: ${f.pack.manufacturer} ${r.src.code}, catalog p.${r.src.catalog_page} (PDF p.${r.src.pdf_page})`}}
  const rows=bomRows();let tw=0;
  return {title:'Bill of Materials — صورت مواد پروژه',sub:'',file:'RCatalog_BOM',sections:[{title:'BOM',head:['#','Item','Actuator','DN','PN','Qty','Unit wt (kg)','Total wt (kg)','Source'],
   rows:rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return [x.i,`${x.f.id} — ${x.f.type_en}`,x.b.v,x.b.dn,x.b.pn,x.b.qty,fmt(w),w?fmt(w*x.b.qty):'—',x.r?`${x.r.src.code} p.${x.r.src.catalog_page}`:'—']}).concat([['','Total weight','','','','','',fmt(tw),'']])}],foot:'Data from manufacturer catalogs; verify before purchase.'}}
+function imgInfo(u){return new Promise(res=>{const im=new Image();im.onload=()=>res({w:im.naturalWidth,h:im.naturalHeight});im.onerror=()=>res({w:800,h:400});im.src=u})}
+function dataBytes(u){const p=u.split(',');const bin=atob(p[1]);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return {b,ext:/png/.test(p[0])?'png':'jpeg'}}
 RC.exp=async(t,k)=>{const rp=report(k),dt=new Date().toLocaleDateString('fa-IR');
- if(t==='xlsx'){const sh=rp.sections.map((s,i)=>({name:(s.title.split('/')[0].trim())||'Sheet'+(i+1),rows:[[rp.title],[rp.sub],[],s.head].concat(s.rows,[[],[rp.foot]]),widths:s.head.map((_,j)=>j===1||j===2?40:16)}));dl(MiniXLSX.blob(sh),rp.file+'.xlsx')}
+ for(const s of rp.sections){if(s.img){s.info=await imgInfo(s.img)}}
+ if(t==='xlsx'){const sh=[];rp.sections.forEach((s,i)=>{if(s.head){sh.push({name:(s.title.split('/')[0].trim())||'Sheet'+(i+1),rows:[[rp.title],[rp.sub],[],s.head].concat(s.rows,[[],[rp.foot]]),widths:s.head.map((_,j)=>j===1||j===2?40:16),images:[]})}});
+  const imgs=rp.sections.filter(s=>s.img);if(imgs.length){const rows=[[rp.title],[]],im=[];let r=2;imgs.forEach(s=>{rows.push([s.title]);r++;const w=640,h=Math.round(w*s.info.h/s.info.w),d=dataBytes(s.img);im.push({bytes:d.b,ext:d.ext,row:r,w,h});const n=Math.ceil(h/20)+1;for(let q=0;q<n;q++)rows.push([]);r+=n;rows.push([]);r++});sh.push({name:'Drawings & charts',rows,widths:[40],images:im})}
+  dl(MiniXLSX.blob(sh),rp.file+'.xlsx')}
  else if(t==='docx'){const D=docx,F='B Nazanin';const run=(x,o)=>new D.TextRun(Object.assign({text:String(x),font:F,rightToLeft:true},o||{}));
   const P=(x,o)=>new D.Paragraph({bidirectional:true,alignment:D.AlignmentType.RIGHT,spacing:{after:80},children:[run(x,o)]});
   const kids=[P(rp.title,{bold:true,size:32,color:'7E100D'})];if(rp.sub)kids.push(P(rp.sub,{size:22}));kids.push(P('Rostampour Catalog · '+dt,{size:18,color:'7A5D5B'}));
   const bd={style:D.BorderStyle.SINGLE,size:4,color:'EAD6D4'},bds={top:bd,bottom:bd,left:bd,right:bd};
-  rp.sections.forEach(s=>{kids.push(P(s.title,{bold:true,size:26,color:'7E100D'}));const cell=(x,h)=>new D.TableCell({borders:bds,shading:h?{type:D.ShadingType.CLEAR,fill:'7E100D',color:'auto'}:undefined,children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[run(x,{size:18,bold:h,color:h?'FEFEFE':'2B1514'})]})]});
-   kids.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},visuallyRightToLeft:true,rows:[new D.TableRow({tableHeader:true,children:s.head.map(x=>cell(x,true))})].concat(s.rows.map(r=>new D.TableRow({children:r.map(x=>cell(x,false)||cell('',false))})))}));kids.push(P(''))});
+  rp.sections.forEach(s=>{kids.push(P(s.title,{bold:true,size:26,color:'7E100D'}));
+   if(s.img){const d=dataBytes(s.img),w=520,h=Math.round(w*s.info.h/s.info.w);kids.push(new D.Paragraph({alignment:D.AlignmentType.CENTER,spacing:{after:100},children:[new D.ImageRun({type:d.ext==='png'?'png':'jpg',data:d.b,transformation:{width:w,height:h}})]}));if(s.note)kids.push(P(s.note,{size:16,color:'7A5D5B'}));return}
+   const cell=(x,h)=>new D.TableCell({borders:bds,shading:h?{type:D.ShadingType.CLEAR,fill:'7E100D',color:'auto'}:undefined,children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[run(x,{size:18,bold:h,color:h?'FEFEFE':'2B1514'})]})]});
+   kids.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},visuallyRightToLeft:true,rows:[new D.TableRow({tableHeader:true,children:s.head.map(x=>cell(x,true))})].concat(s.rows.map(r=>new D.TableRow({children:r.map(x=>cell(x,false))})))}));kids.push(P(''))});
   kids.push(P(rp.foot,{size:16,color:'7A5D5B'}));
   const doc=new D.Document({styles:{default:{document:{run:{font:F,rightToLeft:true}}}},sections:[{properties:{page:{margin:{top:700,bottom:700,left:700,right:700}}},children:kids}]});
   const blob=await D.Packer.toBlob(doc);dl(blob,rp.file+'.docx')}
  else{const w=document.createElement('iframe');w.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(w);
-  const d=w.contentDocument;d.open();d.write(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><title>${esc(rp.file)}</title><style>body{font-family:"B Nazanin","Nazanin",Tahoma,sans-serif;color:#2b1514;padding:14mm}h1{color:#7E100D;font-size:22px;margin:0}h2{color:#fff;background:#7E100D;padding:4px 10px;font-size:16px;margin:16px 0 6px}table{width:100%;border-collapse:collapse;font-size:13px}th{background:#f7ebea;color:#7E100D}th,td{border:1px solid #ead6d4;padding:4px 6px;text-align:center}.f{font-size:11px;color:#7a5d5b;margin-top:10px}.en{direction:ltr}</style><h1>${esc(rp.title)}</h1><div>${esc(rp.sub)}</div><div class="f">Rostampour Catalog · ${dt}</div>${rp.sections.map(s=>`<h2>${esc(s.title)}</h2><table><tr>${s.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}<div class="f">${esc(rp.foot)}</div>`);d.close();
+  const d=w.contentDocument;d.open();d.write(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8"><title>${esc(rp.file)}</title><style>body{font-family:"B Nazanin","Nazanin",Tahoma,sans-serif;color:#2b1514;padding:14mm}h1{color:#7E100D;font-size:22px;margin:0}h2{color:#fff;background:#7E100D;padding:4px 10px;font-size:16px;margin:16px 0 6px;break-after:avoid}table{width:100%;border-collapse:collapse;font-size:13px}th{background:#f7ebea;color:#7E100D}th,td{border:1px solid #ead6d4;padding:4px 6px;text-align:center}.f{font-size:11px;color:#7a5d5b;margin-top:10px}img{max-width:100%;display:block;margin:6px auto;break-inside:avoid}section{break-inside:avoid-page}</style><h1>${esc(rp.title)}</h1><div>${esc(rp.sub)}</div><div class="f">Rostampour Catalog · ${dt}</div>${rp.sections.map(s=>s.img?`<section><h2>${esc(s.title)}</h2><img src="${s.img}">${s.note?`<div class="f">${esc(s.note)}</div>`:''}</section>`:`<h2>${esc(s.title)}</h2><table><tr>${s.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr>${s.rows.map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}<div class="f">${esc(rp.foot)}</div>`);d.close();
+  const imgs=[...d.images];await Promise.all(imgs.map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r})));
   setTimeout(()=>{w.contentWindow.focus();w.contentWindow.print();setTimeout(()=>w.remove(),2000)},300)}};
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 
