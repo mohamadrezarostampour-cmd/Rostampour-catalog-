@@ -14,7 +14,7 @@ index();
 let basket=LS.get('rcat_basket',[]);
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmt=x=>x==null?'—':(Math.round(x*1000)/1000).toString();
+const fmt=x=>x==null?'—':typeof x==='string'?x:(Math.round(x*1000)/1000).toString();
 const catName=id=>(CATS.find(c=>c.id===id)||{fa:id,en:id});
 const catLabel=c=>`${c.fa} <span class="en">(${c.en})</span>`;
 function famRecords(fid){return REC.filter(r=>r.family===fid)}
@@ -68,25 +68,29 @@ function ensureSel(s,fid){const f=FAM[fid],rs=famRecords(fid);
  let dns=uniq(rs.filter(r=>r.variant===s.var&&r.pn==s.pn).map(r=>r.dn));if(!dns.includes(+s.dn))s.dn=dns.includes(300)?300:dns[0];
  s.pn=+s.pn;s.dn=+s.dn;return {vars,pns,dns}}
 function findRec(fid,v,pn,dn){return REC.find(r=>r.family===fid&&r.variant===v&&r.pn===pn&&r.dn===dn)}
-function zetaOf(f,pn,dn){const z=f.zeta;if(!z)return null;const arr=z['PN'+pn];if(!arr)return null;const i=z.dn.indexOf(dn);return i<0?null:arr[i]}
+function recOf(f,pn,dn){return REC.find(r=>r.family===f.id&&r.pn===pn&&r.dn===dn)||REC.find(r=>r.family===f.id&&r.dn===dn)}
+function zetaOf(f,pn,dn){const r=recOf(f,pn,dn);if(r&&r.dims&&typeof r.dims.zeta==='number')return r.dims.zeta;const p=f.perf;if(p&&p.zeta_dn&&p.zeta_dn[dn]!=null)return p.zeta_dn[dn];if(p&&p.zeta_angle&&!f.zeta){const t=p.zeta_angle[dn];return t&&t[90]!=null?t[90]:null}const z=f.zeta;if(!z)return null;const arr=z['PN'+pn];if(!arr)return null;const i=z.dn.indexOf(dn);return i<0?null:arr[i]}
+function kvOf(f,pn,dn){const r=recOf(f,pn,dn);if(r&&r.dims&&typeof r.dims.kv==='number')return r.dims.kv;const b=f.perf&&f.perf.by_dn&&f.perf.by_dn[dn];return b&&b.kv!=null?b.kv:null}
+function pnTxt(f,p){return p===0?(f.pn_all_label||'همهٔ PN'):'PN '+p}
 function A(dn){return Math.PI/4*(dn/1000)**2}
 function family(){const f=FAM[state.f];if(!f){return home()}
  const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=catName(f.category);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › <a onclick="RC.go('cat',{c:'${c.id}'})">${c.fa}</a> › ${esc(f.type_fa)} › <b>${esc(f.id)}</b></div>`;
- h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">سازنده: ${esc(f.pack.manufacturer)} · کد کاتالوگ: <span class="en">${esc(f.code)}</span> · محدوده در کاتالوگ: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
- h+=`<div class="pick">`+sel('sv','نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn','فشار نامی (PN)',pns.map(p=>({v:p,t:'PN '+p})),s.pn,'RC.pick()')+sel('sdn','سایز (DN)',dns.map(d=>({v:d,t:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
+ h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">محدوده: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
+ h+=`<div class="pick">`+sel('sv','نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn','فشار نامی (PN)',pns.map(p=>({v:p,t:pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn','سایز (DN)',dns.map(d=>({v:d,t:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
  if(!r){h+=`<div class="card na">این ترکیب در کاتالوگ موجود نیست.</div>`}else{
   const vr=f.variants[s.var],D=f.dimdefs;
-  h+=`<div class="card two"><div><h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing"></div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
+  h+=`<div class="card two"><div>${vr.img?`<h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing">`:''}</div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
   h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">DN ${r.dn} / PN ${r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
    vr.cols.map(k=>`<div><small class="en">${esc(D[k].sym)}${D[k].unit?' ('+D[k].unit+')':''}</small><b>${fmt(r.dims[k])}</b><small>${D[k].fa}</small></div>`).join('')+
-   `<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div></div>
-   <div class="src">منبع: ${esc(f.pack.manufacturer)} — <span class="en">${esc(r.src.code)}</span> — صفحهٔ کاتالوگ ${r.src.catalog_page} (صفحهٔ PDF ${r.src.pdf_page})</div></div>`;
+   `<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div></div></div>`;
   const z=zetaOf(f,r.pn,r.dn);
   h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
-   <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>':''}</span></div><div id="cres" class="row" style="margin-top:8px"></div><div style="margin-top:8px"><img id="pdchart" class="chartimg" alt="pressure drop chart" style="display:none"></div>
-   <div class="src">فرمول‌ها طبق کاتالوگ: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده). ζ: ${esc(f.zeta.source.code)} صفحهٔ ${f.zeta.source.catalog_page}.</div></div>`;
-  if((f.charts||[]).length)h+=`<div class="card"><h3>نمودارهای کاتالوگ <span class="en">(Catalog charts)</span></h3><div class="charts">${f.charts.map(ch=>`<div><img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}<br>${esc(f.pack.manufacturer)} — <span class="en">${esc(ch.src.code)}</span> — صفحهٔ کاتالوگ ${ch.src.catalog_page}</div></div>`).join('')}</div></div>`;
+   <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?(kvOf(f,r.pn,r.dn)!=null?'':'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>'):''}</span>${kvOf(f,r.pn,r.dn)!=null?`<span>Kv (کاتالوگ): <b class="num">${kvOf(f,r.pn,r.dn)}</b> m³/h</span>`:''}</div><div id="cres" class="row" style="margin-top:8px"></div><div style="margin-top:8px"><img id="pdchart" class="chartimg" alt="pressure drop chart" style="display:none"></div>
+   <div class="src">فرمول‌ها: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده).</div></div>`;
+  if(f.perf&&f.perf.kv_angle)h+=angleCard(f,r.dn);
+  if(f.perf&&f.perf.by_dn&&f.perf.by_dn[r.dn]){const b=f.perf.by_dn[r.dn],dfs=f.perf.by_dn_defs||{};h+=`<div class="card"><h3>مشخصات عملکردی <span class="en">(Performance)</span></h3><div class="dg">`+Object.keys(b).map(k=>`<div><small class="en">${esc((dfs[k]&&dfs[k].sym)||k)}${dfs[k]&&dfs[k].unit?' ('+esc(dfs[k].unit)+')':''}</small><b>${fmt(b[k])}</b><small>${esc((dfs[k]&&dfs[k].fa)||'')}</small></div>`).join('')+`</div></div>`}
+  if((f.charts||[]).length)h+=`<div class="card"><h3>نمودارهای کاتالوگ <span class="en">(Catalog charts)</span></h3><div class="charts">${f.charts.map(ch=>`<div><img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}</div></div>`).join('')}</div></div>`;
   h+=compatHTML(r);
   h+=`<div class="row noprint"><button class="btn" onclick="RC.add()">+ افزودن به سبد پروژه</button><button class="btn y" onclick="RC.go('compare',{a:{f:'${f.id}',v:'${s.var}',pn:${s.pn},dn:${s.dn}}})">مقایسه با مدل دیگر</button>
    <button class="btn o" onclick="RC.exp('pdf','one')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','one')">Excel</button><button class="btn o" onclick="RC.exp('docx','one')">Word</button></div>`}
@@ -95,17 +99,27 @@ RC.pick=()=>{state.var=$('#sv').value;state.pn=+$('#spn').value;state.dn=+$('#sd
 RC.calc=()=>{const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;const ci=$('#pdchart'),zz=zetaOf(f,state.pn,state.dn);if(ci){if(zz!=null){ci.src=pdChart(state.dn,zz,Q>0?Q:0,state.pn);ci.style.display=''}else ci.style.display='none'}if(!(Q>=0)){el.innerHTML='';return}
  const v=Q/3600/A(state.dn),z=zetaOf(f,state.pn,state.dn);let h=`<span>سرعت V = <b class="num">${v.toFixed(2)}</b> m/s</span>`;
  if(z!=null){const dH=z*v*v/19.62,dP=dH*9.81*1000/1e5,Kv=3600*A(state.dn)*Math.sqrt(200/z);
-  h+=`<span>ΔH = <b class="num">${dH.toFixed(3)}</b> m</span><span>ΔP = <b class="num">${dP.toFixed(4)}</b> bar</span><span>Kv(محاسبه‌شده) ≈ <b class="num">${Math.round(Kv)}</b> m³/h</span>`}
+  h+=`<span>ΔH = <b class="num">${dH.toFixed(3)}</b> m</span><span>ΔP = <b class="num">${dP.toFixed(4)}</b> bar</span>`+(kvOf(f,state.pn,state.dn)==null?`<span>Kv(محاسبه‌شده) ≈ <b class="num">${Math.round(Kv)}</b> m³/h</span>`:'')}
+ else{const kv=kvOf(f,state.pn,state.dn);if(kv)h+=`<span>ΔP = (Q/Kv)² = <b class="num">${((Q/kv)**2).toFixed(4)}</b> bar</span>`}
  el.innerHTML=h};
 RC.add=()=>{const k=basket.find(b=>b.f===state.f&&b.v===state.var&&b.pn===state.pn&&b.dn===state.dn);if(k)k.qty++;else basket.push({f:state.f,v:state.var,pn:state.pn,dn:state.dn,qty:1});saveB();toast('به سبد افزوده شد')};
 function toast(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#7E100D;color:#FEF650;padding:10px 20px;border-radius:20px;font-weight:800;z-index:9';document.body.appendChild(d);setTimeout(()=>d.remove(),1600)}
 
+function angleData(f,dn){const z=(f.perf.zeta_angle||{})[dn]||{},k=(f.perf.kv_angle||{})[dn]||{};const ang=[...new Set([...Object.keys(z),...Object.keys(k)].map(Number))].sort((a,b)=>a-b);return ang.map(t=>({a:t,z:z[t],kv:k[t]}))}
+function angleChart(dn,rows){const W=900,H=440,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);const L=84,R=26,T=44,B=58,pw=W-L-R,ph=H-T-B;
+ const pts=rows.filter(r=>r.kv!=null);if(!pts.length)return null;const ymax=Math.pow(10,Math.ceil(Math.log10(Math.max(...pts.map(p=>p.kv))))),X=a=>L+a/90*pw,Y=v=>T+ph-Math.max(0,v)/ymax*ph;g.font='14px Arial';g.textBaseline='middle';
+ g.strokeStyle='#ead6d4';g.fillStyle='#7a5d5b';for(let i=0;i<=5;i++){const v=ymax*i/5,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.textAlign='right';g.fillText(Math.round(v)+'',L-8,y)}
+ for(let a=0;a<=90;a+=10){const x=X(a);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.textAlign='center';g.fillText(a+'°',x,T+ph+16)}
+ g.strokeStyle='#7E100D';g.lineWidth=3;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(X(p.a),Y(p.kv)):g.moveTo(X(p.a),Y(p.kv)));g.stroke();g.fillStyle='#FEF650';pts.forEach(p=>{g.beginPath();g.arc(X(p.a),Y(p.kv),6,0,7);g.fill();g.stroke()});
+ g.fillStyle='#7E100D';g.font='bold 17px Arial';g.textAlign='left';g.fillText('Kv vs. opening angle - DN '+dn,L,20);g.fillStyle='#2b1514';g.font='14px Arial';g.textAlign='center';g.fillText('Opening angle (deg)',L+pw/2,H-12);g.save();g.translate(18,T+ph/2);g.rotate(-Math.PI/2);g.fillText('Kv (m3/h)',0,0);g.restore();g.strokeStyle='#2b1514';g.lineWidth=1.5;g.strokeRect(L,T,pw,ph);return c.toDataURL('image/png')}
+function angleCard(f,dn){const rows=angleData(f,dn);if(!rows.length)return `<div class="card"><h3>ζ و Kv بر حسب زاویه</h3><div class="na">برای DN ${dn} در کاتالوگ موجود نیست.</div></div>`;
+ const img=angleChart(dn,rows);return `<div class="card"><h3>ضریب افت ζ و Kv بر حسب زاویهٔ باز شدن <span class="en">(DN ${dn})</span></h3><table><tr><th>زاویه</th>${rows.map(r=>`<th class="en">${r.a}°</th>`).join('')}</tr><tr><td>ζ</td>${rows.map(r=>`<td class="v">${r.z==null?'—':r.z}</td>`).join('')}</tr><tr><td>Kv (m³/h)</td>${rows.map(r=>`<td class="v">${r.kv==null?'—':r.kv}</td>`).join('')}</tr></table>${img?`<img class="chartimg" style="margin-top:8px" src="${img}" alt="">`:''}</div>`}
 /* -------- compatibility engine: matches by connection signature -------- */
 function compat(r){if(!r.conn)return[];const c=r.conn;
- return REC.filter(o=>o!==r&&o.family!==r.family&&o.conn&&o.conn.dn===c.dn&&o.conn.pn===c.pn).map(o=>{
+ const myCat=FAM[r.family].category;return REC.filter(o=>o!==r&&o.family!==r.family&&FAM[o.family].category!==myCat&&o.conn&&o.conn.dn===c.dn&&o.conn.pn===c.pn).map(o=>{
   const both=['OK','n','d2'].every(k=>o.conn[k]!=null&&c[k]!=null);const exact=both&&['OK','n','d2'].every(k=>o.conn[k]===c[k]);return {o,exact,both}})}
-function compatHTML(r){const c=r.conn,m=compat(r);
- let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn} · ØK ${c.OK} · ${c.n}×Ød2 ${c.d2}</span>`;
+function compatHTML(r){const c=r.conn;if(!c)return "";const m=compat(r);
+ let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn}${c.OK!=null?` · ØK ${c.OK} · n=${c.n}${c.d2!=null?`×Ød2 ${c.d2}`:""}`:''}</span>`;
  if(!m.length)h+=`<br><span class="na">هنوز کاتالوگ فلنج، پمپ یا شیر دیگری با این مشخصات بارگذاری نشده است. با بارگذاری کاتالوگ جدید، موارد هم‌اتصال اینجا فهرست می‌شوند.</span></div>`;
  else{const by={};m.forEach(x=>{(by[x.o.cat||FAM[x.o.family].category]=by[x.o.cat||FAM[x.o.family].category]||[]).push(x)});
   h+=`</div>`+Object.keys(by).map(k=>`<h3 style="margin-top:10px">${catLabel(catName(k))}</h3><table><tr><th>مدل</th><th>نوع</th><th>تطابق</th></tr>`+by[k].map(x=>{const f=FAM[x.o.family];return `<tr><td class="en"><a style="cursor:pointer;color:#7E100D" onclick="RC.go('family',{f:'${f.id}',var:'${x.o.variant}',pn:${x.o.pn},dn:${x.o.dn}})">${esc(f.id)}</a></td><td>${esc(f.type_fa)} (${esc(f.type_en)})</td><td>${x.exact?'کامل (ØK/n/Ød2)':x.both?'فقط DN/PN (پیچ‌بندی متفاوت)':'DN/PN'}</td></tr>`}).join('')+`</table>`).join('')}
@@ -114,7 +128,7 @@ function compatHTML(r){const c=r.conn,m=compat(r);
 /* ---------------- compare ---------------- */
 function cmpPick(i){const s=state['s'+i]=state['s'+i]||{f:Object.keys(FAM)[0]};ensureSel(s,s.f);return s}
 function cmpSel(i){const s=cmpPick(i),f=FAM[s.f],{vars,pns,dns}=ensureSel(s,s.f);
- return `<div class="card"><h3>مدل ${i}</h3><div class="pick">`+sel('f'+i,'مدل',Object.values(FAM).map(x=>({v:x.id,t:x.id+' — '+x.type_en})),s.f,`RC.cp(${i},'f')`)+sel('v'+i,'عملگر',vars.map(v=>({v,t:v})),s.var,`RC.cp(${i},'v')`)+sel('p'+i,'PN',pns.map(p=>({v:p,t:'PN '+p})),s.pn,`RC.cp(${i},'p')`)+sel('d'+i,'DN',dns.map(d=>({v:d,t:'DN '+d})),s.dn,`RC.cp(${i},'d')`)+`</div></div>`}
+ return `<div class="card"><h3>مدل ${i}</h3><div class="pick">`+sel('f'+i,'مدل',Object.values(FAM).map(x=>({v:x.id,t:x.id+' — '+x.type_en})),s.f,`RC.cp(${i},'f')`)+sel('v'+i,'عملگر',vars.map(v=>({v,t:v})),s.var,`RC.cp(${i},'v')`)+sel('p'+i,'PN',pns.map(p=>({v:p,t:pnTxt(f,p)})),s.pn,`RC.cp(${i},'p')`)+sel('d'+i,'DN',dns.map(d=>({v:d,t:'DN '+d})),s.dn,`RC.cp(${i},'d')`)+`</div></div>`}
 RC.cp=(i,k)=>{const s=state['s'+i];if(k==='f'){s.f=$('#f'+i).value;delete s.var}else if(k==='v')s.var=$('#v'+i).value;else if(k==='p')s.pn=+$('#p'+i).value;else s.dn=+$('#d'+i).value;render()};
 function compare(){if(state.a&&!state.s1){state.s1={f:state.a.f,var:state.a.v,pn:state.a.pn,dn:state.a.dn}}
  if(!Object.keys(FAM).length){app.innerHTML='<div class="card na">داده‌ای بارگذاری نشده است.</div>';return}
@@ -124,7 +138,7 @@ function compare(){if(state.a&&!state.s1){state.s1={f:state.a.f,var:state.a.v,pn
   const D=(f,k)=>FAM[f].dimdefs[k];
   h+=`<div class="card"><table><tr><th>پارامتر</th><th class="en">${esc(R[0].s.f)} ${esc(R[0].s.var)} DN${R[0].s.dn}/PN${R[0].s.pn}</th><th class="en">${esc(R[1].s.f)} ${esc(R[1].s.var)} DN${R[1].s.dn}/PN${R[1].s.pn}</th></tr>`+
   keys.map(k=>`<tr><td><span class="en">${esc((D(R[0].s.f,k)||D(R[1].s.f,k)).sym)}</span> ${(D(R[0].s.f,k)||D(R[1].s.f,k)).fa}</td>${R.map(x=>{const v=x.r.dims[k];return `<td class="v">${v==null?'<span class="na">—</span>':fmt(v)}</td>`}).join('')}</tr>`).join('')+
-  `<tr><td>وزن (kg)</td>${R.map(x=>`<td class="v">${fmt(x.r.weight_kg)}</td>`).join('')}</tr><tr><td>ζ</td>${R.map(x=>{const z=zetaOf(FAM[x.s.f],x.s.pn,x.s.dn);return `<td class="v">${z==null?'<span class="na">در کاتالوگ نیست</span>':z}</td>`}).join('')}</tr></table><div class="src">«—» یعنی این پارامتر برای آن مدل در کاتالوگ نیست. منبع: ${esc(R[0].r.src.code)}.</div></div>`}
+  `<tr><td>وزن (kg)</td>${R.map(x=>`<td class="v">${fmt(x.r.weight_kg)}</td>`).join('')}</tr><tr><td>ζ</td>${R.map(x=>{const z=zetaOf(FAM[x.s.f],x.s.pn,x.s.dn);return `<td class="v">${z==null?'<span class="na">در کاتالوگ نیست</span>':z}</td>`}).join('')}</tr></table><div class="src">«—» یعنی این پارامتر برای آن مدل در کاتالوگ نیست.</div></div>`}
  else h+=`<div class="card na">یکی از ترکیب‌ها در کاتالوگ موجود نیست.</div>`;
  app.innerHTML=h}
 
@@ -143,13 +157,14 @@ function report(kind){
   return {title:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
    sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])},
     {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])},
-    {title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img},
+    ...(vr.img?[{title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img}]:[]),
     ...(z!=null?[{title:'Pressure drop chart (calculated) / نمودار افت فشار',img:pdChart(r.dn,z,state.q>0?state.q:0,r.pn)}]:[]),
-    ...(f.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img,note:'Source: '+ch.src.code+' p.'+ch.src.catalog_page}))],
-   foot:`Source: ${f.pack.manufacturer} ${r.src.code}, catalog p.${r.src.catalog_page} (PDF p.${r.src.pdf_page})`}}
+    ...((f.perf&&f.perf.kv_angle&&angleData(f,r.dn).some(x=>x.kv!=null))?[{title:'Kv vs. opening angle / نمودار Kv بر حسب زاویه',img:angleChart(r.dn,angleData(f,r.dn))}]:[]),
+    ...(f.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img}))],
+   foot:'Rostampour Catalog'}}
  const rows=bomRows();let tw=0;
- return {title:'Bill of Materials — صورت مواد پروژه',sub:'',file:'RCatalog_BOM',sections:[{title:'BOM',head:['#','Item','Actuator','DN','PN','Qty','Unit wt (kg)','Total wt (kg)','Source'],
-  rows:rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return [x.i,`${x.f.id} — ${x.f.type_en}`,x.b.v,x.b.dn,x.b.pn,x.b.qty,fmt(w),w?fmt(w*x.b.qty):'—',x.r?`${x.r.src.code} p.${x.r.src.catalog_page}`:'—']}).concat([['','Total weight','','','','','',fmt(tw),'']])}],foot:'Data from manufacturer catalogs; verify before purchase.'}}
+ return {title:'Bill of Materials — صورت مواد پروژه',sub:'',file:'RCatalog_BOM',sections:[{title:'BOM',head:['#','Item','Actuator','DN','PN','Qty','Unit wt (kg)','Total wt (kg)'],
+  rows:rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return [x.i,`${x.f.id} — ${x.f.type_en}`,x.b.v,x.b.dn,x.b.pn,x.b.qty,fmt(w),w?fmt(w*x.b.qty):'—']}).concat([['','Total weight','','','','','',fmt(tw)]])}],foot:'Rostampour Catalog'}}
 function imgInfo(u){return new Promise(res=>{const im=new Image();im.onload=()=>res({w:im.naturalWidth,h:im.naturalHeight});im.onerror=()=>res({w:800,h:400});im.src=u})}
 function dataBytes(u){const p=u.split(',');const bin=atob(p[1]);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return {b,ext:/png/.test(p[0])?'png':'jpeg'}}
 RC.exp=async(t,k)=>{const rp=report(k),dt=new Date().toLocaleDateString('fa-IR');
