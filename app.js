@@ -42,6 +42,7 @@ RC.search=()=>{state.q=$('#q').value.trim();render()};
 function famTile(f){return `<button class="tile on" onclick="RC.go('family',{f:'${f.id}'})"><i>${esc(f.id)}</i><b>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span></b><span class="en">${esc(f.name_en)}</span></button>`}
 function cat(){const c=catName(state.c),fs=Object.values(FAM).filter(f=>f.category===state.c);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › ${catLabel(c)}</div>`;
+ if(state.c==='pumps'&&fs.length)h+=dutyCard();
  h+=fs.length?`<div class="grid">${fs.map(famTile).join('')}</div>`:`<div class="card"><h3>کاتالوگی برای این دسته بارگذاری نشده</h3>فایل داده (JSON) این کاتالوگ را بارگذاری کنید؛ پس از آن مدل‌ها و سازگاری خودکار با سایر دسته‌ها فعال می‌شود.<div class="row" style="margin-top:8px"><button class="btn" onclick="RC.importDlg()">بارگذاری کاتالوگ</button></div></div>`;
  app.innerHTML=h}
 
@@ -60,6 +61,36 @@ function pdChart(dn,z,Q,pn){const W=900,H=470,c=document.createElement('canvas')
  g.fillStyle='#2b1514';g.font='14px Arial';g.textAlign='center';g.fillText('Flow Q (m3/h)',L+pw/2,H-14);g.save();g.translate(18,T+ph/2);g.rotate(-Math.PI/2);g.fillText('dP (bar)',0,0);g.restore();
  g.strokeStyle='#2b1514';g.lineWidth=1.5;g.strokeRect(L,T,pw,ph);return c.toDataURL('image/png')}
 
+
+/* ---------------- pumps ---------------- */
+const isPump=f=>f&&f.kind==='pump';
+function pPts(r){const o=[];for(let i=1;i<=5;i++){const q=r.dims['q'+i],h=r.dims['h'+i];if(typeof q==='number'&&typeof h==='number')o.push([q,h])}return o}
+function hAt(pts,q){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(q>=a[0]&&q<=b[0])return a[1]+(b[1]-a[1])*(q-a[0])/(b[0]-a[0])}return null}
+function pumpChart(f,model,rpm,selImp){const rs=REC.filter(r=>r.family===f.id&&r.variant===model&&r.pn===rpm).sort((a,b)=>b.dn-a.dn);if(!rs.length)return '';
+ const c=document.createElement('canvas'),W=1100,H=620;c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ const L=80,R=30,T=50,B=70,pw=W-L-R,ph=H-T-B;let xm=0,ym=0;rs.forEach(r=>pPts(r).forEach(p=>{xm=Math.max(xm,p[0]);ym=Math.max(ym,p[1])}));
+ const nice=v=>{const e=Math.pow(10,Math.floor(Math.log10(v)));for(const m of[1,1.2,1.5,2,2.5,3,4,5,6,8,10]){if(m*e>=v)return m*e}return v};xm=nice(xm*1.05);ym=nice(ym*1.08);
+ const X=q=>L+pw*q/xm,Y=h=>T+ph-ph*h/ym;g.strokeStyle='#e3dad2';g.lineWidth=1;g.fillStyle='#2b1514';g.font='13px Arial';
+ for(let i=0;i<=10;i++){const q=xm*i/10,x=X(q);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.textAlign='center';g.fillText((+q.toFixed(1))+'',x,T+ph+18)}
+ for(let i=0;i<=8;i++){const h=ym*i/8,y=Y(h);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.textAlign='right';g.fillText((+h.toFixed(1))+'',L-8,y+4)}
+ rs.forEach(r=>{const p=pPts(r);if(p.length<2)return;const sel=r.dn===selImp;g.strokeStyle=sel?'#7E100D':'#8a7a74';g.lineWidth=sel?4:2;g.beginPath();p.forEach((q,i)=>i?g.lineTo(X(q[0]),Y(q[1])):g.moveTo(X(q[0]),Y(q[1])));g.stroke();
+  g.fillStyle=sel?'#7E100D':'#6b5b55';p.forEach(q=>{g.beginPath();g.arc(X(q[0]),Y(q[1]),sel?5:3,0,7);g.fill()});const l=p[0];g.font=(sel?'bold ':'')+'13px Arial';g.textAlign='right';g.fillText('Ø'+r.dn,X(l[0])-8,Y(l[1])+4)});
+ g.fillStyle='#7E100D';g.font='bold 17px Arial';g.textAlign='left';g.fillText('Q-H curves - pump '+model+' @ '+rpm+' rpm (catalog points)',L,26);
+ g.fillStyle='#2b1514';g.font='14px Arial';g.textAlign='center';g.fillText('Flow Q (m3/h)',L+pw/2,H-18);g.save();g.translate(20,T+ph/2);g.rotate(-Math.PI/2);g.fillText('Head H (m)',0,0);g.restore();
+ g.strokeStyle='#2b1514';g.lineWidth=1.5;g.strokeRect(L,T,pw,ph);return c.toDataURL('image/png')}
+function pumpPerfCard(f,r){const pts=[];for(let i=1;i<=5;i++)pts.push([r.dims['q'+i],r.dims['h'+i]]);
+ return `<div class="card"><h3>نقاط کاری پمپ <span class="en">(Performance points — ${r.pn} rpm, Ø${r.dn})</span></h3><div class="tw"><table><tr><th>Q (m³/h)</th>${pts.map(p=>`<td class="num">${fmt(p[0])}</td>`).join('')}</tr><tr><th>H (m)</th>${pts.map(p=>`<td class="num">${fmt(p[1])}</td>`).join('')}</tr></table></div>
+ <div class="src">توان موتور: <b class="num">${fmt(r.dims.kw)}</b> kW / <b class="num">${fmt(r.dims.hp)}</b> HP — جریان: <b class="num">${fmt(r.dims.amp)}</b> A</div>
+ <div style="margin-top:8px"><img class="chartimg" src="${pumpChart(f,state.var,r.pn,r.dn)}" alt="pump curves"></div>
+ ${(f.notes||[]).length?`<div class="src" style="line-height:1.9">${f.notes.map(esc).join('<br>')}</div>`:''}</div>`}
+function specsCard(f){return (f.specs||[]).length?`<div class="card"><h3>مشخصات کلی <span class="en">(General specifications)</span></h3><table>${f.specs.map(x=>`<tr><td class="en">${esc(x.en)}</td><td>${esc(x.fa)}</td></tr>`).join('')}</table></div>`:''}
+function dutyCard(){const q=+(state.dq||0),h=+(state.dh||0),ex=state.dx==null||state.dx===''?30:+state.dx;let out='';
+ if(q>0&&h>0){const best={};REC.filter(r=>FAM[r.family]&&isPump(FAM[r.family])).forEach(r=>{const hc=hAt(pPts(r),q);if(hc==null||hc<h*0.99||hc>h*(1+ex/100))return;const k=r.family+'|'+r.variant+'|'+r.pn;if(!best[k]||hc<best[k].hc)best[k]={r,hc,kw:r.dims.kw}});
+  const res=Object.values(best).sort((a,b)=>(a.hc-h)-(b.hc-h)||a.kw-b.kw);
+  out=res.length?`<div class="src">${res.length} پمپ/دور در محدودهٔ کاری شما پیدا شد (برای هر مدل و هر دور، کوچک‌ترین قطر پروانه‌ای که پاسخ می‌دهد):</div><div class="tw"><table><tr><th>مدل</th><th>دور (rpm)</th><th>قطر پروانه</th><th>H در Q (m)</th><th>مازاد H</th><th>kW</th><th></th></tr>${res.map(x=>`<tr><td class="en">${x.r.variant.startsWith('HDS')?'':x.r.family.replace('PUMP-','')+' '}${esc(x.r.variant)}</td><td class="num">${x.r.pn}</td><td class="num">Ø${x.r.dn}</td><td class="num">${x.hc.toFixed(1)}</td><td class="num">${(x.hc-h).toFixed(1)}</td><td class="num">${fmt(x.kw)}</td><td><button class="btn o" onclick="RC.go('family',{f:'${x.r.family}',var:'${x.r.variant}',pn:${x.r.pn},dn:${x.r.dn}})">باز کردن</button></td></tr>`).join('')}</table></div><div class="src">نقطهٔ کار باید داخل محدودهٔ منحنی ثبت‌شدهٔ همان پروانه باشد. بازده (BEP) در این جدول محاسبه نمی‌شود؛ منحنی کاتالوگ را بررسی کنید.</div>`:`<div class="na">پمپی با این نقطهٔ کار در کاتالوگ پیدا نشد. حداکثر مازاد ارتفاع را بیشتر کنید.</div>`}
+ return `<div class="card"><h3>انتخاب پمپ بر اساس نقطهٔ کار <span class="en">(Duty-point pump selection)</span></h3><div class="row">دبی Q: <input type="number" id="dq" value="${q||''}" min="0" step="1" style="width:100px"> <span class="en">m³/h</span> &nbsp; ارتفاع H: <input type="number" id="dh" value="${h||''}" min="0" step="1" style="width:100px"> <span class="en">m</span> &nbsp; حداکثر مازاد H: <input type="number" id="dx" value="${ex}" min="0" step="5" style="width:70px"> % <button class="btn" onclick="RC.duty()">جست‌وجو</button></div>${out}</div>`}
+RC.duty=()=>{state.dq=document.getElementById('dq').value;state.dh=document.getElementById('dh').value;state.dx=document.getElementById('dx').value;render()};
+
 /* ---------------- family / result ---------------- */
 function sel(id,label,opts,cur,fn){return `<div class="sel"><small>${label}</small><select id="${id}" onchange="${fn}">${opts.map(o=>`<option value="${esc(o.v)}" ${String(o.v)===String(cur)?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>`}
 function ensureSel(s,fid){const f=FAM[fid],rs=famRecords(fid);
@@ -77,19 +108,21 @@ function family(){const f=FAM[state.f];if(!f){return home()}
  const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=catName(f.category);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › <a onclick="RC.go('cat',{c:'${c.id}'})">${c.fa}</a> › ${esc(f.type_fa)} › <b>${esc(f.id)}</b></div>`;
  h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">محدوده: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
- h+=`<div class="pick">`+sel('sv','نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn','فشار نامی (PN)',pns.map(p=>({v:p,t:pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn','سایز (DN)',dns.map(d=>({v:d,t:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
+ h+=`<div class="pick">`+sel('sv',isPump(f)?'مدل پمپ (Model)':'نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn',isPump(f)?'دور موتور (rpm)':'فشار نامی (PN)',pns.map(p=>({v:p,t:isPump(f)?p+' rpm':pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn',isPump(f)?'قطر پروانه (mm)':'سایز (DN)',dns.map(d=>({v:d,t:isPump(f)?'Ø'+d:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
  if(!r){h+=`<div class="card na">این ترکیب در کاتالوگ موجود نیست.</div>`}else{
   const vr=f.variants[s.var],D=f.dimdefs;
   h+=`<div class="card two"><div>${vr.img?`<h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing">`:''}</div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
-  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">DN ${r.dn} / PN ${r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
+  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">${isPump(f)?'Ø'+r.dn+' / '+r.pn+' rpm':'DN '+r.dn+' / PN '+r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
    vr.cols.map(k=>`<div><small class="en">${esc(D[k].sym)}${D[k].unit?' ('+D[k].unit+')':''}</small><b>${fmt(r.dims[k])}</b><small>${D[k].fa}</small></div>`).join('')+
    `<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div></div></div>`;
   const z=zetaOf(f,r.pn,r.dn);
-  h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
+  if(isPump(f)){h+=pumpPerfCard(f,r)+specsCard(f)}
+  if(!isPump(f))h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
    <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?(kvOf(f,r.pn,r.dn)!=null?'':'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>'):''}</span>${kvOf(f,r.pn,r.dn)!=null?`<span>Kv (کاتالوگ): <b class="num">${kvOf(f,r.pn,r.dn)}</b> m³/h</span>`:''}</div><div id="cres" class="row" style="margin-top:8px"></div><div style="margin-top:8px"><img id="pdchart" class="chartimg" alt="pressure drop chart" style="display:none"></div>
    <div class="src">فرمول‌ها: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده).</div></div>`;
   if(f.perf&&f.perf.kv_angle)h+=angleCard(f,r.dn);
   if(f.perf&&f.perf.by_dn&&f.perf.by_dn[r.dn]){const b=f.perf.by_dn[r.dn],dfs=f.perf.by_dn_defs||{};h+=`<div class="card"><h3>مشخصات عملکردی <span class="en">(Performance)</span></h3><div class="dg">`+Object.keys(b).map(k=>`<div><small class="en">${esc((dfs[k]&&dfs[k].sym)||k)}${dfs[k]&&dfs[k].unit?' ('+esc(dfs[k].unit)+')':''}</small><b>${fmt(b[k])}</b><small>${esc((dfs[k]&&dfs[k].fa)||'')}</small></div>`).join('')+`</div></div>`}
+  if(vr.charts&&vr.charts.length)h+=`<div class="card"><h3>منحنی‌های کاتالوگ <span class="en">(Catalog curves)</span></h3>${vr.charts.map(ch=>`<img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}</div>`).join('')}</div>`;
   if((f.charts||[]).length)h+=`<div class="card"><h3>نمودارهای کاتالوگ <span class="en">(Catalog charts)</span></h3><div class="charts">${f.charts.map(ch=>`<div><img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}</div></div>`).join('')}</div></div>`;
   h+=compatHTML(r);
   h+=`<div class="row noprint"><button class="btn" onclick="RC.add()">+ افزودن به سبد پروژه</button><button class="btn y" onclick="RC.go('compare',{a:{f:'${f.id}',v:'${s.var}',pn:${s.pn},dn:${s.dn}}})">مقایسه با مدل دیگر</button>
@@ -119,7 +152,7 @@ function compat(r){if(!r.conn)return[];const c=r.conn;
  const myCat=FAM[r.family].category;return REC.filter(o=>o!==r&&o.family!==r.family&&FAM[o.family].category!==myCat&&o.conn&&o.conn.dn===c.dn&&o.conn.pn===c.pn).map(o=>{
   const both=['OK','n','d2'].every(k=>o.conn[k]!=null&&c[k]!=null);const exact=both&&['OK','n','d2'].every(k=>o.conn[k]===c[k]);return {o,exact,both}})}
 function compatHTML(r){const c=r.conn;if(!c)return "";const m=compat(r);
- let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn}${c.OK!=null?` · ØK ${c.OK} · n=${c.n}${c.d2!=null?`×Ød2 ${c.d2}`:""}`:''}</span>`;
+ let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn}${c.OK!=null?` · ØK ${c.OK}${c.n!=null?` · n=${c.n}`:""}${c.d2!=null?` · Ød2 ${c.d2}`:""}`:''}</span>`;
  if(!m.length)h+=`<br><span class="na">هنوز کاتالوگ فلنج، پمپ یا شیر دیگری با این مشخصات بارگذاری نشده است. با بارگذاری کاتالوگ جدید، موارد هم‌اتصال اینجا فهرست می‌شوند.</span></div>`;
  else{const by={};m.forEach(x=>{(by[x.o.cat||FAM[x.o.family].category]=by[x.o.cat||FAM[x.o.family].category]||[]).push(x)});
   h+=`</div>`+Object.keys(by).map(k=>`<h3 style="margin-top:10px">${catLabel(catName(k))}</h3><table><tr><th>مدل</th><th>نوع</th><th>تطابق</th></tr>`+by[k].map(x=>{const f=FAM[x.o.family];return `<tr><td class="en"><a style="cursor:pointer;color:#7E100D" onclick="RC.go('family',{f:'${f.id}',var:'${x.o.variant}',pn:${x.o.pn},dn:${x.o.dn}})">${esc(f.id)}</a></td><td>${esc(f.type_fa)} (${esc(f.type_en)})</td><td>${x.exact?'کامل (ØK/n/Ød2)':x.both?'فقط DN/PN (پیچ‌بندی متفاوت)':'DN/PN'}</td></tr>`}).join('')+`</table>`).join('')}
@@ -154,10 +187,12 @@ RC.qty=(i,v)=>{basket[i].qty=Math.max(1,parseInt(v)||1);saveB();render()};RC.del
 /* ---------------- exports (PDF / Excel / Word) ---------------- */
 function report(kind){
  if(kind==='one'){const f=FAM[state.f],r=findRec(state.f,state.var,state.pn,state.dn),vr=f.variants[state.var],z=zetaOf(f,r.pn,r.dn);
-  return {title:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
-   sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])},
+  return {title:isPump(f)?`${f.type_en} ${f.id.replace('PUMP-','')} ${r.variant} — ${r.pn} rpm / Ø${r.dn}`:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
+   sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],...(isPump(f)?[]:[['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])])},
     {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])},
     ...(vr.img?[{title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img}]:[]),
+    ...(isPump(f)?[{title:'Q-H curves (catalog points) / منحنی دبی-ارتفاع',img:pumpChart(f,r.variant,r.pn,r.dn)}]:[]),
+    ...(vr.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img})),
     ...(z!=null?[{title:'Pressure drop chart (calculated) / نمودار افت فشار',img:pdChart(r.dn,z,state.q>0?state.q:0,r.pn)}]:[]),
     ...((f.perf&&f.perf.kv_angle&&angleData(f,r.dn).some(x=>x.kv!=null))?[{title:'Kv vs. opening angle / نمودار Kv بر حسب زاویه',img:angleChart(r.dn,angleData(f,r.dn))}]:[]),
     ...(f.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img}))],
