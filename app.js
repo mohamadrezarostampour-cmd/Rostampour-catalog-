@@ -63,7 +63,7 @@ function pdChart(dn,z,Q,pn){const W=900,H=470,c=document.createElement('canvas')
 
 
 /* ---------------- pumps ---------------- */
-const isPump=f=>f&&f.kind==='pump';
+const isPump=f=>f&&f.kind==='pump';const isPipe=f=>f&&f.kind==='pipe';const isFit=f=>f&&f.kind==='fit';const dnShow=(f,r)=>isFit(f)?(r.dims.size||r.dn):isPipe(f)?'OD '+r.dn:isPump(f)?'Ø'+r.dn:'DN '+r.dn;
 function pPts(r){const o=[];for(let i=1;i<=5;i++){const q=r.dims['q'+i],h=r.dims['h'+i];if(typeof q==='number'&&typeof h==='number')o.push([q,h])}return o}
 function hAt(pts,q){for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(q>=a[0]&&q<=b[0])return a[1]+(b[1]-a[1])*(q-a[0])/(b[0]-a[0])}return null}
 function pumpChart(f,model,rpm,selImp){const rs=REC.filter(r=>r.family===f.id&&r.variant===model&&r.pn===rpm).sort((a,b)=>b.dn-a.dn);if(!rs.length)return '';
@@ -83,6 +83,22 @@ function pumpPerfCard(f,r){const pts=[];for(let i=1;i<=5;i++)pts.push([r.dims['q
  <div class="src">توان موتور: <b class="num">${fmt(r.dims.kw)}</b> kW / <b class="num">${fmt(r.dims.hp)}</b> HP — جریان: <b class="num">${fmt(r.dims.amp)}</b> A</div>
  <div style="margin-top:8px"><img class="chartimg" src="${pumpChart(f,state.var,r.pn,r.dn)}" alt="pump curves"></div>
  ${(f.notes||[]).length?`<div class="src" style="line-height:1.9">${f.notes.map(esc).join('<br>')}</div>`:''}</div>`}
+function pipeCard(f,r){const q=state.pq||50;return `<div class="card calc"><h3>هیدرولیک لوله <span class="en">(Velocity & head loss)</span></h3><div class="row">دبی Q: <input type="number" id="pq" value="${q}" min="0" step="5" oninput="RC.pipeq()"> <span class="en">m³/h</span> &nbsp; ضریب هیزن‌ویلیامز C: <input type="number" id="pc" value="140" min="80" max="160" step="5" oninput="RC.pipeq()"></div><div id="pres" class="row"></div><div class="src">V = Q/A با قطر داخلی ID ؛ افت: Hazen-Williams هر ۱۰۰ متر.</div></div>`}
+
+const DVS=[[4.5,0.5,'45','5','5','6'],[7,1.0,'45–70','5–6','5–6','6–10'],[12,1.5,'70–120','6–8','6–8','10–16'],[19,2.0,'120–190','8–10','8–11','16–24'],[26,2.5,'190–260','10–12','11–14','24–32'],[37,3.0,'260–370','12–16','14–19','32–45'],[50,3.5,'370–500','16–20','19–25','45–60'],[70,4.0,'500–700','20–25','25–35','60–80']];
+function weldCard(f,r){const od=r.dn,e=r.dims.e,di=od-2*e;const Sc=state.sc||20;
+ const A=Math.PI/4*(od*od-di*di)/100;const thick=e>20;
+ const T=thick?'230 ± 10':(e<=12?'210 ± 10':'200 ± 10');
+ const t2=thick?10*e+60:12*e,t3=thick?(od<=630?10:15):4+0.3*e,t4=4+0.4*e,t5=thick?'10':(3+e).toFixed(1),t6=thick?(3+e):1.5*e;
+ const P1=A*0.15/Sc*10,P2=A*0.02/Sc*10,bead=0.5+0.1*e;
+ const iso=`<tr><td>دمای المنت T</td><td class="num">${od<=250?'210 ± 10':'225 ± 10'} °C</td></tr><tr><td>فشار P1 = P5</td><td class="num">0.18 ± 0.02 N/mm²</td></tr><tr><td>گرده t1 (B1)</td><td class="num">${od<=180?'1 < B1 ≤ 2':od<=315?'2 < B1 ≤ 3':'3 < B1 ≤ 4'} mm</td></tr><tr><td>گرمایش t2 (فشار 0.03 ± 0.02)</td><td class="num">${(30+0.6*od).toFixed(0)} ± 10 s</td></tr><tr><td>جابه‌جایی t3 (حداکثر)</td><td class="num">${Math.min(8,3+0.01*od).toFixed(1)} s</td></tr><tr><td>افزایش فشار t4 (حداکثر)</td><td class="num">${Math.min(6,3+0.01*od).toFixed(1)} s</td></tr><tr><td>جوش t5 (حداقل)</td><td class="num">10 min</td></tr><tr><td>سرد شدن t6</td><td class="num">${(1.5*e).toFixed(1)} – 20 min</td></tr>`;
+ const dr=DVS.find(x=>e<=x[0])||DVS[DVS.length-1];
+ const dvs=e>70?'<tr><td colspan="2">ضخامت خارج از محدودهٔ جدول (۷۰ mm)</td></tr>':`<tr><td>ارتفاع گرده روی المنت</td><td class="num">≥ ${dr[1]} mm</td></tr><tr><td>گرمایش (فشار ≤ 0.02 N/mm²)</td><td class="num">${dr[2]} s (≈ 10 × e)</td></tr><tr><td>جابه‌جایی (حداکثر)</td><td class="num">${dr[3]} s</td></tr><tr><td>زمان رسیدن به فشار جوش</td><td class="num">${dr[4]} s</td></tr><tr><td>فشار جوش</td><td class="num">0.15 ± 0.01 N/mm²</td></tr><tr><td>سرد شدن (حداقل)</td><td class="num">${dr[5]} min</td></tr>`;
+ return `<div class="card calc"><h3>جوش لب‌به‌لب <span class="en">(Butt fusion parameters)</span></h3><div class="row">OD ${od} mm · e ${e} mm · ID ${di.toFixed(1)} mm · سطح مقطع A = <b class="num">${A.toFixed(1)}</b> cm² &nbsp; سطح پیستون دستگاه Sc: <input type="number" id="wsc" value="${Sc}" min="1" step="1" oninput="RC.weld()"> <span class="en">cm²</span></div>
+ <h4>UNI 8849</h4><table><tr><td>دمای المنت T</td><td class="num">${T} °C</td></tr><tr><td>گرده a = 0.5 + 0.1e</td><td class="num">${bead.toFixed(1)} mm</td></tr><tr><td>فشار P1 = P5</td><td class="num" id="wp1">${P1.toFixed(1)} bar</td></tr><tr><td>گرمایش t2 (فشار P2)</td><td class="num"><span id="wp2">${P2.toFixed(1)}</span> bar · ${t2.toFixed(0)} s</td></tr><tr><td>جابه‌جایی t3</td><td class="num">${t3.toFixed(1)} s</td></tr><tr><td>افزایش فشار t4</td><td class="num">${t4.toFixed(1)} s</td></tr><tr><td>جوش t5</td><td class="num">${t5}${thick?' s':' min'}</td></tr><tr><td>سرد شدن t6</td><td class="num">${t6.toFixed(1)} min</td></tr></table>
+ <h4>ISO 11414</h4><table>${iso}</table><h4>DVS 2207-1</h4><table>${dvs}</table>
+ <div class="src">مقادیر مرجع آموزشی‌اند؛ پارامترهای نهایی طبق WPS و دستورالعمل سازنده دستگاه تنظیم شوند.</div></div>`}
+RC.weld=()=>{const f=FAM[state.f],r=f&&findRec(f.id,state.var,state.pn,state.dn);if(!r)return;state.sc=parseFloat($('#wsc').value)||20;const od=r.dn,e=r.dims.e,di=od-2*e,A=Math.PI/4*(od*od-di*di)/100;$('#wp1').textContent=(A*0.15/state.sc*10).toFixed(1)+' bar';$('#wp2').textContent=(A*0.02/state.sc*10).toFixed(1)};
 function specsCard(f){return (f.specs||[]).length?`<div class="card"><h3>مشخصات کلی <span class="en">(General specifications)</span></h3><table>${f.specs.map(x=>`<tr><td class="en">${esc(x.en)}</td><td>${esc(x.fa)}</td></tr>`).join('')}</table></div>`:''}
 function dutyCard(){const q=+(state.dq||0),h=+(state.dh||0),ex=state.dx==null||state.dx===''?30:+state.dx;let out='';
  if(q>0&&h>0){const best={};REC.filter(r=>FAM[r.family]&&isPump(FAM[r.family])).forEach(r=>{const hc=hAt(pPts(r),q);if(hc==null||hc<h*0.99||hc>h*(1+ex/100))return;const k=r.family+'|'+r.variant+'|'+r.pn;if(!best[k]||hc<best[k].hc)best[k]={r,hc,kw:r.dims.kw}});
@@ -108,16 +124,17 @@ function family(){const f=FAM[state.f];if(!f){return home()}
  const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=catName(f.category);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › <a onclick="RC.go('cat',{c:'${c.id}'})">${c.fa}</a> › ${esc(f.type_fa)} › <b>${esc(f.id)}</b></div>`;
  h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">محدوده: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
- h+=`<div class="pick">`+sel('sv',isPump(f)?'مدل پمپ (Model)':'نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn',isPump(f)?'دور موتور (rpm)':'فشار نامی (PN)',pns.map(p=>({v:p,t:isPump(f)?p+' rpm':pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn',isPump(f)?'قطر پروانه (mm)':'سایز (DN)',dns.map(d=>({v:d,t:isPump(f)?'Ø'+d:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
+ h+=`<div class="pick">`+sel('sv',isPump(f)?'مدل پمپ (Model)':isPipe(f)?'رده SDR':isFit(f)?'نوع قطعه (Fitting)':'نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn',isPump(f)?'دور موتور (rpm)':isPipe(f)?'فشار نامی PE100 (bar)':'فشار نامی (PN)',pns.map(p=>({v:p,t:isPump(f)?p+' rpm':pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn',isPump(f)?'قطر پروانه (mm)':isPipe(f)?'قطر خارجی OD (mm)':isFit(f)?'اندازه (Size)':'سایز (DN)',dns.map(d=>({v:d,t:isFit(f)?((REC.find(x=>x.family===f.id&&x.variant===s.var&&x.dn===d)||{dims:{}}).dims.size||d):isPump(f)?'Ø'+d:isPipe(f)?'OD '+d:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
  if(!r){h+=`<div class="card na">این ترکیب در کاتالوگ موجود نیست.</div>`}else{
   const vr=f.variants[s.var],D=f.dimdefs;
   h+=`<div class="card two"><div>${vr.img?`<h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing">`:''}</div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
-  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">${isPump(f)?'Ø'+r.dn+' / '+r.pn+' rpm':'DN '+r.dn+' / PN '+r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
+  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">${isPump(f)?'Ø'+r.dn+' / '+r.pn+' rpm':isPipe(f)?'OD '+r.dn+' / '+esc(s.var):isFit(f)?esc(r.dims.size)+' / PN '+r.pn:'DN '+r.dn+' / PN '+r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
    vr.cols.map(k=>`<div><small class="en">${esc(D[k].sym)}${D[k].unit?' ('+D[k].unit+')':''}</small><b>${fmt(r.dims[k])}</b><small>${D[k].fa}</small></div>`).join('')+
-   `<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div></div></div>`;
+   (r.weight_kg!=null?`<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div>`:'')+`</div></div>`;
   const z=zetaOf(f,r.pn,r.dn);
   if(isPump(f)){h+=pumpPerfCard(f,r)+specsCard(f)}
-  if(!isPump(f))h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
+  if(isPipe(f))h+=pipeCard(f,r)+weldCard(f,r);
+  if(!isPump(f)&&!isPipe(f)&&!isFit(f))h+=`<div class="card calc"><h3>ماشین‌حساب افت فشار و سرعت <span class="en">(ΔP, V)</span></h3><div class="row">دبی Q: <input type="number" id="cq" value="${state.q||300}" min="0" step="10" oninput="RC.calc()"> <span class="en">m³/h</span>
    <span>ζ (باز کامل): <b class="num">${z==null?'—':z}</b> ${z==null?(kvOf(f,r.pn,r.dn)!=null?'':'<span class="na">(در کاتالوگ برای این PN/DN موجود نیست)</span>'):''}</span>${kvOf(f,r.pn,r.dn)!=null?`<span>Kv (کاتالوگ): <b class="num">${kvOf(f,r.pn,r.dn)}</b> m³/h</span>`:''}</div><div id="cres" class="row" style="margin-top:8px"></div><div style="margin-top:8px"><img id="pdchart" class="chartimg" alt="pressure drop chart" style="display:none"></div>
    <div class="src">فرمول‌ها: ΔH = ζ·V²/2g ، Q = Kv·√ΔP. فرض: قطر داخلی ≈ DN و آب ۲۰°C. Kv محاسبه‌شده از ζ است و عدد کاتالوگی نیست (کاتالوگ Kv را فقط به‌صورت نمودار داده).</div></div>`;
   if(f.perf&&f.perf.kv_angle)h+=angleCard(f,r.dn);
@@ -129,7 +146,8 @@ function family(){const f=FAM[state.f];if(!f){return home()}
    <button class="btn o" onclick="RC.exp('pdf','one')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','one')">Excel</button><button class="btn o" onclick="RC.exp('docx','one')">Word</button></div>`}
  app.innerHTML=h;RC.calc()}
 RC.pick=()=>{state.var=$('#sv').value;state.pn=+$('#spn').value;state.dn=+$('#sdn').value;render()};
-RC.calc=()=>{const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;const ci=$('#pdchart'),zz=zetaOf(f,state.pn,state.dn);if(ci){if(zz!=null){ci.src=pdChart(state.dn,zz,Q>0?Q:0,state.pn);ci.style.display=''}else ci.style.display='none'}if(!(Q>=0)){el.innerHTML='';return}
+RC.pipeq=()=>{const f=FAM[state.f],el=$('#pres');if(!el||!f)return;const r=findRec(f.id,state.var,state.pn,state.dn);if(!r)return;const Q=parseFloat($('#pq').value)||0,C=parseFloat($('#pc').value)||140;state.pq=Q;const d=r.dims.idm/1000,q=Q/3600,A=Math.PI*d*d/4,V=q/A,hf=10.67*100*Math.pow(q,1.852)/(Math.pow(C,1.852)*Math.pow(d,4.87));el.innerHTML=`سرعت V: <b class="num">${V.toFixed(2)}</b> m/s &nbsp; افت هر ۱۰۰ متر: <b class="num">${hf.toFixed(2)}</b> m <span class="en">(ID ${r.dims.idm} mm)</span>`};
+RC.calc=()=>{if(isPipe(FAM[state.f]))return RC.pipeq();const f=FAM[state.f],el=$('#cres');if(!el)return;const Q=parseFloat($('#cq').value);state.q=Q;const ci=$('#pdchart'),zz=zetaOf(f,state.pn,state.dn);if(ci){if(zz!=null){ci.src=pdChart(state.dn,zz,Q>0?Q:0,state.pn);ci.style.display=''}else ci.style.display='none'}if(!(Q>=0)){el.innerHTML='';return}
  const v=Q/3600/A(state.dn),z=zetaOf(f,state.pn,state.dn);let h=`<span>سرعت V = <b class="num">${v.toFixed(2)}</b> m/s</span>`;
  if(z!=null){const dH=z*v*v/19.62,dP=dH*9.81*1000/1e5,Kv=3600*A(state.dn)*Math.sqrt(200/z);
   h+=`<span>ΔH = <b class="num">${dH.toFixed(3)}</b> m</span><span>ΔP = <b class="num">${dP.toFixed(4)}</b> bar</span>`+(kvOf(f,state.pn,state.dn)==null?`<span>Kv(محاسبه‌شده) ≈ <b class="num">${Math.round(Kv)}</b> m³/h</span>`:'')}
@@ -187,7 +205,7 @@ RC.qty=(i,v)=>{basket[i].qty=Math.max(1,parseInt(v)||1);saveB();render()};RC.del
 /* ---------------- exports (PDF / Excel / Word) ---------------- */
 function report(kind){
  if(kind==='one'){const f=FAM[state.f],r=findRec(state.f,state.var,state.pn,state.dn),vr=f.variants[state.var],z=zetaOf(f,r.pn,r.dn);
-  return {title:isPump(f)?`${f.type_en} ${f.id.replace('PUMP-','')} ${r.variant} — ${r.pn} rpm / Ø${r.dn}`:`${f.type_en} ${f.id} — DN ${r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
+  return {title:isPump(f)?`${f.type_en} ${f.id.replace('PUMP-','')} ${r.variant} — ${r.pn} rpm / Ø${r.dn}`:`${f.type_en} ${f.id} — ${isFit(f)?r.dims.size:'DN '+r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
    sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],...(isPump(f)?[]:[['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])])},
     {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])},
     ...(vr.img?[{title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img}]:[]),
