@@ -71,3 +71,5 @@ body.locked #login{display:flex}body.locked header.top,body.locked main,body.loc
 @media(prefers-reduced-motion:reduce){.lring,.lring::before,.lring::after,.lring img,.ltitle span,.lsub{animation:none;opacity:1;transform:none}}
 .chartimg{max-width:100%;border:1px solid var(--line);border-radius:10px;background:#fff}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+
+.th{width:64px;height:48px;object-fit:contain;background:#fff;border:1px solid #ead6d4;border-radius:6px}.fitimg{max-width:260px;background:#fff;padding:6px;border:1px solid #ead6d4;border-radius:10px}.okc{color:#1b6b2a;font-weight:800}.warn{color:#7E100D;font-weight:800}

@@ -9,8 +9,16 @@ const CATS=[
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let PACKS=(window.RCAT_PACKS||[]).concat(LS.get('rcat_packs',[]));
 let FAM={},REC=[];
-function index(){FAM={};REC=[];PACKS.forEach(p=>{(p.families||[]).forEach(f=>FAM[f.id]=Object.assign({pack:p.pack},f));(p.records||[]).forEach(r=>REC.push(r))})}
-index();
+const BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const IMG={ok:{},loading:{},pending:false,timer:null,
+ need(p){if(window.RCIMG&&RCIMG[p])return Promise.resolve();if(this.loading[p])return this.loading[p];return this.loading[p]=new Promise(res=>{const s=document.createElement('script');s.src='img-'+p+'.js';s.onload=()=>{this.ok[p]=1;if(this.pending){this.pending=false;clearTimeout(this.timer);this.timer=setTimeout(()=>{try{render()}catch(e){}},60)}res()};s.onerror=()=>res();document.head.appendChild(s)})},
+ get(ref){const q=ref.split(':'),p=q[1],id=q[2];const o=window.RCIMG&&RCIMG[p];if(o&&o[id])return o[id];this.pending=true;this.need(p);return BLANK},
+ packOf(f){return f.category==='pumps'?f.id:f.category},
+ all(){const L=(PACKS[0]&&PACKS[0].pack.imgpacks)||[];return Promise.all(L.map(p=>this.need(p)))},
+ warm(){['fasteners','pe','pvc'].forEach(p=>this.need(p))}};
+function bindImgs(o){if(Array.isArray(o)){o.forEach(bindImgs);return}if(!o||typeof o!=='object')return;Object.keys(o).forEach(k=>{const v=o[k];if(typeof v==='string'&&v.startsWith('i:')&&v.split(':').length===3){Object.defineProperty(o,k,{get:()=>IMG.get(v),enumerable:true,configurable:true})}else if(v&&typeof v==='object')bindImgs(v)})}
+function index(){FAM={};REC=[];PACKS.forEach(p=>{(p.families||[]).forEach(f=>FAM[f.id]=Object.assign({pack:p.pack},f));(p.records||[]).forEach(r=>REC.push(r))});Object.values(FAM).forEach(bindImgs)}
+index();IMG.warm();
 let basket=LS.get('rcat_basket',[]);
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -26,7 +34,7 @@ count();
 /* ---------------- views ---------------- */
 const RC=window.RC={};
 let state={v:'home'};
-RC.go=(v,o)=>{state=Object.assign({v},o||{});render();window.scrollTo(0,0)};
+RC.go=async(v,o)=>{state=Object.assign({v},o||{});const f=state.v==='family'&&FAM[state.f];if(f)await IMG.need(IMG.packOf(f));render();window.scrollTo(0,0)};
 function render(){({home,cat,family,basket:basketView,compare}[state.v]||home)()}
 
 function home(){
@@ -127,8 +135,8 @@ function family(){const f=FAM[state.f];if(!f){return home()}
  h+=`<div class="pick">`+sel('sv',isPump(f)?'مدل پمپ (Model)':isPipe(f)?'رده SDR':isFit(f)?'نوع قطعه (Fitting)':'نوع عملگر (Actuator)',vars.map(v=>({v,t:f.variants[v].en})),s.var,'RC.pick()')+sel('spn',isPump(f)?'دور موتور (rpm)':isPipe(f)?'فشار نامی PE100 (bar)':'فشار نامی (PN)',pns.map(p=>({v:p,t:isPump(f)?p+' rpm':pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn',isPump(f)?'قطر پروانه (mm)':isPipe(f)?'قطر خارجی OD (mm)':isFit(f)?'اندازه (Size)':'سایز (DN)',dns.map(d=>({v:d,t:isFit(f)?((REC.find(x=>x.family===f.id&&x.variant===s.var&&x.dn===d)||{dims:{}}).dims.size||d):isPump(f)?'Ø'+d:isPipe(f)?'OD '+d:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
  if(!r){h+=`<div class="card na">این ترکیب در کاتالوگ موجود نیست.</div>`}else{
   const vr=f.variants[s.var],D=f.dimdefs;
-  h+=`<div class="card two"><div>${vr.img?`<h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing">`:''}</div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
-  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">${isPump(f)?'Ø'+r.dn+' / '+r.pn+' rpm':isPipe(f)?'OD '+r.dn+' / '+esc(s.var):isFit(f)?esc(r.dims.size)+' / PN '+r.pn:'DN '+r.dn+' / PN '+r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
+  h+=`<div class="card two"><div>${vr.img?(isFit(f)?`<h3>تصویر راهنمای قطعه <span class="en">(${esc(r.dims.size)})</span></h3><img class="drawing fitimg" src="${vr.img}" alt="fitting photo"><div class="src">${esc(vr.fa)} — <span class="en">${esc(vr.en)}</span></div>`:`<h3>نقشهٔ ابعادی (از کاتالوگ)</h3><img class="drawing" src="${vr.img}" alt="dimensional drawing">`):''}</div><div><h3>استانداردها (Standards)</h3><div class="en" style="line-height:1.9;font-size:14.5px;text-align:left">${f.standards.map(esc).join('<br>')}</div></div></div>`;
+  h+=`<div class="card"><h3>مشخصات ابعادی <span class="en">${isPump(f)?'Ø'+r.dn+' / '+r.pn+' rpm':isPipe(f)?'OD '+r.dn+' / '+esc(s.var):isFit(f)?esc(r.dims.size)+(r.pn?' / PN '+r.pn:''):'DN '+r.dn+' / PN '+r.pn} — ${esc(vr.en)}</span></h3><div class="dg">`+
    vr.cols.map(k=>`<div><small class="en">${esc(D[k].sym)}${D[k].unit?' ('+D[k].unit+')':''}</small><b>${fmt(r.dims[k])}</b><small>${D[k].fa}</small></div>`).join('')+
    (r.weight_kg!=null?`<div class="big"><small>وزن تقریبی (Approx. weight)</small><b>${fmt(r.weight_kg)} kg</b></div>`:'')+`</div></div>`;
   const z=zetaOf(f,r.pn,r.dn);
@@ -141,7 +149,7 @@ function family(){const f=FAM[state.f];if(!f){return home()}
   if(f.perf&&f.perf.by_dn&&f.perf.by_dn[r.dn]){const b=f.perf.by_dn[r.dn],dfs=f.perf.by_dn_defs||{};h+=`<div class="card"><h3>مشخصات عملکردی <span class="en">(Performance)</span></h3><div class="dg">`+Object.keys(b).map(k=>`<div><small class="en">${esc((dfs[k]&&dfs[k].sym)||k)}${dfs[k]&&dfs[k].unit?' ('+esc(dfs[k].unit)+')':''}</small><b>${fmt(b[k])}</b><small>${esc((dfs[k]&&dfs[k].fa)||'')}</small></div>`).join('')+`</div></div>`}
   if(vr.charts&&vr.charts.length)h+=`<div class="card"><h3>منحنی‌های کاتالوگ <span class="en">(Catalog curves)</span></h3>${vr.charts.map(ch=>`<img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}</div>`).join('')}</div>`;
   if((f.charts||[]).length)h+=`<div class="card"><h3>نمودارهای کاتالوگ <span class="en">(Catalog charts)</span></h3><div class="charts">${f.charts.map(ch=>`<div><img class="chartimg" src="${ch.img}" alt=""><div class="src"><span class="en">${esc(ch.en)}</span> — ${esc(ch.fa)}</div></div>`).join('')}</div></div>`;
-  h+=compatHTML(r);
+  h+=compatHTML(r)+fitHTML(r);
   h+=`<div class="row noprint"><button class="btn" onclick="RC.add()">+ افزودن به سبد پروژه</button><button class="btn y" onclick="RC.go('compare',{a:{f:'${f.id}',v:'${s.var}',pn:${s.pn},dn:${s.dn}}})">مقایسه با مدل دیگر</button>
    <button class="btn o" onclick="RC.exp('pdf','one')">PDF</button><button class="btn o" onclick="RC.exp('xlsx','one')">Excel</button><button class="btn o" onclick="RC.exp('docx','one')">Word</button></div>`}
  app.innerHTML=h;RC.calc()}
@@ -170,11 +178,74 @@ function compat(r){if(!r.conn)return[];const c=r.conn;
  const myCat=FAM[r.family].category;return REC.filter(o=>o!==r&&o.family!==r.family&&FAM[o.family].category!==myCat&&o.conn&&o.conn.dn===c.dn&&o.conn.pn===c.pn).map(o=>{
   const both=['OK','n','d2'].every(k=>o.conn[k]!=null&&c[k]!=null);const exact=both&&['OK','n','d2'].every(k=>o.conn[k]===c[k]);return {o,exact,both}})}
 function compatHTML(r){const c=r.conn;if(!c)return "";const m=compat(r);
- let h=`<div class="card"><h3>سازگاری با اتصالات و تجهیزات (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn}${c.OK!=null?` · ØK ${c.OK}${c.n!=null?` · n=${c.n}`:""}${c.d2!=null?` · Ød2 ${c.d2}`:""}`:''}</span>`;
- if(!m.length)h+=`<br><span class="na">هنوز کاتالوگ فلنج، پمپ یا شیر دیگری با این مشخصات بارگذاری نشده است. با بارگذاری کاتالوگ جدید، موارد هم‌اتصال اینجا فهرست می‌شوند.</span></div>`;
- else{const by={};m.forEach(x=>{(by[x.o.cat||FAM[x.o.family].category]=by[x.o.cat||FAM[x.o.family].category]||[]).push(x)});
-  h+=`</div>`+Object.keys(by).map(k=>`<h3 style="margin-top:10px">${catLabel(catName(k))}</h3><table><tr><th>مدل</th><th>نوع</th><th>تطابق</th></tr>`+by[k].map(x=>{const f=FAM[x.o.family];return `<tr><td class="en"><a style="cursor:pointer;color:#7E100D" onclick="RC.go('family',{f:'${f.id}',var:'${x.o.variant}',pn:${x.o.pn},dn:${x.o.dn}})">${esc(f.id)}</a></td><td>${esc(f.type_fa)} (${esc(f.type_en)})</td><td>${x.exact?'کامل (ØK/n/Ød2)':x.both?'فقط DN/PN (پیچ‌بندی متفاوت)':'DN/PN'}</td></tr>`}).join('')+`</table>`).join('')}
+ let h=`<div class="card"><h3>سازگاری با تجهیزات هم‌اتصال (خودکار)</h3><div class="fit"><b>امضای اتصال:</b> <span class="en">${esc(c.std)} · DN ${c.dn} · PN ${c.pn}${c.OK!=null?` · ØK ${c.OK}${c.n!=null?` · n=${c.n}`:""}${c.d2!=null?` · Ød2 ${c.d2}`:""}`:''}</span>`;
+ if(!m.length)h+=`<br><span class="na">هنوز پمپ یا شیر دیگری با این مشخصات بارگذاری نشده است.</span></div>`;
+ else{const by={};m.forEach(x=>{const k=x.o.family+'|'+x.o.variant;(by[k]=by[k]||[]).push(x)});const cats={};Object.keys(by).forEach(k=>{const f=FAM[by[k][0].o.family];(cats[f.category]=cats[f.category]||[]).push(by[k])});
+  h+=`</div>`+Object.keys(cats).map(k=>`<h3 style="margin-top:10px">${catLabel(catName(k))}</h3><table><tr><th>مدل</th><th>نوع</th><th>تطابق</th><th>تعداد ترکیب</th></tr>`+cats[k].map(g=>{const x=g.find(y=>y.exact)||g[0],f=FAM[x.o.family];return `<tr><td class="en"><a style="cursor:pointer;color:#7E100D" onclick="RC.go('family',{f:'${f.id}',var:'${x.o.variant}',pn:${x.o.pn},dn:${x.o.dn}})">${esc(f.id)}${isPump(f)?' · '+esc(x.o.variant):''}</a></td><td>${esc(f.type_fa)} (${esc(f.type_en)})</td><td>${x.exact?'کامل (ØK/n/Ød2)':x.both?'فقط DN/PN (پیچ‌بندی متفاوت)':'DN/PN'}</td><td class="v">${g.length}</td></tr>`}).join('')+`</table>`).join('')}
  return h+`</div>`}
+
+/* -------- fasteners (bolts / nuts / washers) -------- */
+const isFast=f=>f&&f.category==='fasteners';
+const AS={3:5.03,4:8.78,5:14.2,6:20.1,8:36.6,10:58,12:84.3,14:115,16:157,18:192,20:245,22:303,24:353,27:459,30:561,33:694,36:817,39:976,42:1120,48:1470};
+const GR=[['4.6',400,240,225,0],['5.6',500,300,280,0],['8.8',800,640,580,0],['10.9',1040,940,830,0],['12.9',1220,1100,970,0],['A2-70',700,450,450,1],['A4-80',800,600,600,1]];
+const HOLES={14:12,18:16,22:20,26:24,30:27,33:30,36:33,39:36,42:39,45:42,48:45,52:48};
+const EN1092={32:[4,16,4,16],40:[4,16,4,16],50:[4,16,4,16],65:[4,16,4,16],80:[8,16,8,16],100:[8,16,8,16],125:[8,16,8,16],150:[8,20,8,20],200:[8,20,12,20],250:[12,20,12,24],300:[12,20,12,24]};
+function holeM(h){let b=null,bd=99;Object.keys(HOLES).forEach(k=>{const d=Math.abs(k-h);if(d<bd){bd=d;b=HOLES[k]}});return bd<=3?b:null}
+function flangeBolts(c){if(c.n&&c.d2!=null){const m=holeM(c.d2);return m?{n:c.n,M:m,src:'کاتالوگ'}:null}const t=EN1092[c.dn];if(!t||(c.pn!==10&&c.pn!==16))return null;return c.pn===10?{n:t[0],M:t[1],src:'EN 1092-2'}:{n:t[2],M:t[3],src:'EN 1092-2'}}
+function fastRows(d,K,u){const A=AS[d];return GR.map(g=>{const Fp=g[3]*A/1000,Fv=Fp*u/100,T=K*Fv*d;return `<tr><td class="en">${g[0]}</td><td class="v">${g[1]}</td><td class="v">${g[2]}</td><td class="v">${Fp.toFixed(1)}</td><td class="v">${Fv.toFixed(1)}</td><td class="v"><b>${T.toFixed(T<10?2:1)}</b></td></tr>`}).join('')}
+function fastCard(f,r){const d=r.dims.d,A=AS[d];if(!A)return '';
+ return `<div class="card"><h3>گرید، بار آزمون و گشتاور بستن <span class="en">(M${d} · As ${A} mm²)</span></h3>
+ <div class="fit">ضریب اصطکاک K: <input id="fastK" type="number" step="0.01" min="0.08" max="0.4" value="0.20" style="width:70px" oninput="RC.fast(${d})"> &nbsp; درصد بار آزمون برای پیش‌تنیدگی: <input id="fastU" type="number" step="5" min="30" max="90" value="75" style="width:60px" oninput="RC.fast(${d})"> ٪</div>
+ <table><tr><th>گرید</th><th>Rm min (MPa)</th><th>Rp0.2 min (MPa)</th><th>بار آزمون (kN)</th><th>پیش‌تنیدگی Fv (kN)</th><th>گشتاور T (N·m)</th></tr><tbody id="fastTbl">${fastRows(d,.2,75)}</tbody></table>
+ <div class="src">T = K · Fv · d. برای گریدهای فولادی بار آزمون بر اساس تنش آزمون ISO 898-1؛ برای استنلس (A2-70/A4-80) بر اساس Rp0.2. K=0.20 برای رزوهٔ خشک و بدون روانکار، K≈0.12–0.15 برای روغن‌کاری‌شده. در استنلس از روانکار ضدگرفتگی استفاده کنید و گشتاور را از سازنده بگیرید.</div></div>`}
+RC.fast=d=>{const K=+document.getElementById('fastK').value||.2,u=+document.getElementById('fastU').value||75;document.getElementById('fastTbl').innerHTML=fastRows(d,K,u)};
+function fastRec(fam,variant,d,Lpref){let c=REC.filter(o=>o.family===fam&&(!variant||o.variant===variant)&&o.dims.d===d);if(!c.length)return null;if(Lpref){c.sort((a,b)=>Math.abs((a.dims.L||0)-Lpref)-Math.abs((b.dims.L||0)-Lpref))}return c[0]}
+function mateRows(list){return `<table><tr><th></th><th>قطعه</th><th>اندازه</th><th>وزن (g)</th></tr>`+list.filter(Boolean).map(o=>{const f=FAM[o.family];return `<tr><td>${thumb(f,o.variant)}</td><td>${goLink(o,esc(f.variants[o.variant].fa)+' <span class="en">('+esc(o.variant)+')</span>')}</td><td class="v en">${esc(o.dims.size)}</td><td class="v">${o.dims.w!=null?o.dims.w:''}</td></tr>`}).join('')+`</table>`}
+function fastMates(f,r){const d=r.dims.d;let list=[];
+ if(f.id==='FST-BOLT')list=[fastRec('FST-NUT','DIN 934',d),fastRec('FST-WASH','DIN 125-A',d)];
+ else if(f.id==='FST-NUT')list=['DIN 933','DIN 931','DIN 912','DIN 7991'].map(v=>fastRec('FST-BOLT',v,d,40)).concat([fastRec('FST-WASH','DIN 125-A',d)]);
+ else list=['DIN 933','DIN 931','DIN 912','DIN 7991'].map(v=>fastRec('FST-BOLT',v,d,40)).concat([fastRec('FST-NUT','DIN 934',d)]);
+ list=list.filter(Boolean);if(!list.length)return '';
+ let h=`<div class="card"><h3>قطعات سازگار هم‌قطر و هم‌گام <span class="en">(M${d} · P ${r.dims.P||''})</span></h3>${mateRows(list)}`;
+ if(f.id==='FST-BOLT'){const by=new Map();REC.forEach(o=>{if(!o.conn)return;const fb=flangeBolts(o.conn);if(!fb||fb.M!==d)return;const k=o.family;if(!by.has(k))by.set(k,{o,ns:new Set()});by.get(k).ns.add(fb.n+'×DN'+o.conn.dn+'/PN'+o.conn.pn)});
+  if(by.size)h+=`<h3 style="margin-top:10px">فلنج‌هایی که پیچ‌بندی M${d} دارند</h3><table><tr><th>تجهیز</th><th>تعداد پیچ × DN / PN</th></tr>`+[...by.values()].slice(0,25).map(({o,ns})=>{const ff=FAM[o.family];return `<tr><td class="en">${goLink(o,esc(ff.id)+(isPump(ff)?' · '+esc(o.variant):''))}</td><td class="v en">${[...ns].slice(0,6).join(' , ')}</td></tr>`}).join('')+`</table>`}
+ return h+`</div>`}
+/* -------- fittings & pipe suggestions (size + pressure aware) -------- */
+const DN2OD={15:[20],20:[25],25:[32],32:[40],40:[50],50:[63],65:[75],80:[90],100:[110],125:[125,140],150:[160],200:[200,225],250:[250,280],300:[315],350:[355,400],400:[400,450]};
+function od2dns(od){return Object.keys(DN2OD).filter(k=>DN2OD[k].includes(od)).map(Number)}
+function isFlangeVar(v){return /flange/i.test(v)}
+function fitDNs(o){if(!isFlangeVar(o.variant))return[];if(o.family==='PE-CMP')return[o.dn%1000];if(o.dn>1000)return[];return od2dns(o.dn)}
+function fitOds(o){const f=FAM[o.family];if(f.category!=='pe'||o.family==='PE-THR'||o.family==='PE-SAD'||o.family==='PE-DRIP')return[];if(o.dn>1000)return o.family==='PE-CMP'?[Math.floor(o.dn/1000)]:[Math.floor(o.dn/1000),o.dn%1000];return[o.dn]}
+function thumb(f,v){const im=f.variants[v]&&f.variants[v].img;return im?`<img class="th" src="${im}" alt="">`:''}
+function goLink(o,t){return `<a style="cursor:pointer;color:#7E100D;font-weight:700" onclick="RC.go('family',{f:'${o.family}',var:${JSON.stringify(o.variant).replace(/"/g,'&quot;')},pn:${o.pn},dn:${o.dn}})">${t}</a>`}
+function pnFlag(have,need){return have>=need?'<span class="okc">PN سازگار</span>':'<span class="warn">PN قطعه کمتر از نیاز</span>'}
+function fitTable(list,need){return `<table><tr><th></th><th>قطعه</th><th>اندازه</th><th>PN</th><th>وضعیت</th></tr>`+list.map(o=>{const f=FAM[o.family];return `<tr><td>${thumb(f,o.variant)}</td><td>${goLink(o,esc(f.variants[o.variant].fa)+' <span class="en">('+esc(o.variant)+')</span>')}<br><small>${esc(f.name_fa)}</small></td><td class="v en">${esc(o.dims.size)}</td><td class="v">${o.pn}</td><td>${pnFlag(o.pn,need)}</td></tr>`}).join('')+`</table>`}
+function fitHTML(r){const f=FAM[r.family];let h='';if(isFast(f))return fastCard(f,r)+fastMates(f,r);
+ if(r.conn){const c=r.conn,ods=DN2OD[c.dn]||[];
+  const fl=REC.filter(o=>FAM[o.family].kind==='fit'&&fitDNs(o).includes(c.dn)).sort((a,b)=>(b.pn>=c.pn)-(a.pn>=c.pn)||a.family.localeCompare(b.family));
+  const pipes=REC.filter(o=>o.family==='PE-PIPE'&&ods.includes(o.dn)&&o.pn>=c.pn).sort((a,b)=>a.dn-b.dn||a.pn-b.pn);
+  h+=`<div class="card"><h3>اتصالات و لولهٔ پیشنهادی هم‌سایز و هم‌فشار <span class="en">(DN ${c.dn} / PN ${c.pn})</span></h3>`;
+  if(!fl.length&&!pipes.length)h+=`<div class="na">برای DN ${c.dn} قطعه‌ای در کاتالوگ‌های بارگذاری‌شده نیست.</div>`;
+  else{h+=`<div class="fit">فلنج DN ${c.dn} با لولهٔ PE/PVC به قطر خارجی <b class="en">${ods.join(' / ')} mm</b> جفت می‌شود. سوراخکاری فلنج PN10 و PN16 تا DN150 یکسان است${c.dn>=200&&c.pn>10?' — <span class="warn">در DN200 به بالا PN16 سوراخکاری متفاوت دارد؛ فلنج PN16 لازم است</span>':''}.</div>`;
+   if(fl.length)h+=`<h3 style="margin-top:10px">فلنج و اتصال فلنج‌دار مناسب</h3>`+fitTable(fl,c.pn);
+   const fb=flangeBolts(c);if(fb){const M=fb.M;h+=`<h3 style="margin-top:10px">پیچ و مهرهٔ فلنج</h3><div class="fit">پیچ‌بندی این فلنج: <b class="en">${fb.n} × M${M}</b> (${fb.src}). طول پیچ = ضخامت دو فلنج + واشر + مهره + ۲–۳ دور رزوه. برای هر پیچ یک مهره و دو واشر.</div>`+mateRows([fastRec('FST-BOLT','DIN 931',M,70),fastRec('FST-BOLT','DIN 933',M,70),fastRec('FST-NUT','DIN 934',M),fastRec('FST-WASH','DIN 125-A',M)])}
+   if(pipes.length)h+=`<h3 style="margin-top:10px">لولهٔ پلی‌اتیلن مناسب</h3><table><tr><th>لوله</th><th>OD</th><th>PN</th></tr>`+pipes.map(o=>`<tr><td>${goLink(o,'لوله PE100 — '+esc(o.variant))}</td><td class="v">${o.dn}</td><td class="v">${o.pn}</td></tr>`).join('')+`</table>`}
+  h+=`</div>`}
+ if(isFit(f)){const dns=fitDNs(r);
+  if(dns.length){const by=new Map();REC.forEach(o=>{if(o.conn&&dns.includes(o.conn.dn)){const k=o.family+'|'+o.variant;if(!by.has(k))by.set(k,{o,pns:new Set()});by.get(k).pns.add(o.conn.pn)}});
+   h+=`<div class="card"><h3>تجهیزات قابل اتصال به این فلنج <span class="en">(DN ${dns.join('/')})</span></h3>`;
+   if(!by.size)h+=`<div class="na">پمپ یا شیر فلنج‌دار با DN ${dns.join('/')} هنوز بارگذاری نشده است.</div>`;
+   else h+=`<table><tr><th>تجهیز</th><th>نوع</th><th>PN فلنج تجهیز</th><th>وضعیت</th></tr>`+[...by.values()].map(({o,pns})=>{const ff=FAM[o.family],mx=Math.max(...pns);return `<tr><td class="en">${goLink(o,esc(ff.id)+(isPump(ff)?' · '+esc(o.variant):''))}</td><td>${esc(ff.type_fa)}</td><td class="v">${[...pns].sort((a,b)=>a-b).join(' / ')}</td><td>${pnFlag(r.pn,mx)}</td></tr>`}).join('')+`</table>`;
+   h+=`</div>`}
+  const ods=fitOds(r);
+  if(ods.length){const pipes=REC.filter(o=>o.family==='PE-PIPE'&&ods.includes(o.dn)).sort((a,b)=>a.dn-b.dn||a.pn-b.pn);
+   if(pipes.length)h+=`<div class="card"><h3>لولهٔ پلی‌اتیلن هم‌اندازه <span class="en">(OD ${ods.join(' / ')})</span></h3><table><tr><th>لوله</th><th>OD</th><th>PN</th><th>وضعیت</th></tr>`+pipes.map(o=>`<tr><td>${goLink(o,'لوله PE100 — '+esc(o.variant))}</td><td class="v">${o.dn}</td><td class="v">${o.pn}</td><td>${pnFlag(r.pn,o.pn)}</td></tr>`).join('')+`</table><div class="src">«PN قطعه کمتر از نیاز» یعنی فشار نامی این قطعه از فشار نامی آن لوله کمتر است؛ فشار کاری سیستم را با کمترین PN انتخاب کنید.</div></div>`}}
+ if(isPipe(f)){const od=r.dn;const fts=[];const seen=new Set();[true,false].forEach(pass=>REC.forEach(o=>{if(FAM[o.family].kind!=='fit'||!fitOds(o).includes(od))return;if(pass&&o.dn!==od)return;const k=o.family+'|'+o.variant;if(seen.has(k))return;seen.add(k);fts.push(o)}));
+  const fl=REC.filter(o=>FAM[o.family].kind==='fit'&&isFlangeVar(o.variant)&&fitOds(o).includes(od)&&o.dn<=1000);
+  if(fts.length)h+=`<div class="card"><h3>اتصالات هم‌اندازه با این لوله <span class="en">(OD ${od})</span></h3>`+fitTable(fts,r.pn)+`<div class="src">برای هر نوع قطعه یک اندازهٔ منطبق با OD ${od} نمایش داده شده است؛ اندازهٔ دقیق را در صفحهٔ قطعه انتخاب کنید.</div></div>`;
+  const dnm=od2dns(od),eq=REC.filter(o=>o.conn&&dnm.includes(o.conn.dn));
+  if(eq.length){const by=new Map();eq.forEach(o=>{const k=o.family;if(!by.has(k))by.set(k,{o,pns:new Set()});by.get(k).pns.add(o.conn.pn)});h+=`<div class="card"><h3>پمپ و شیر فلنج‌دار قابل اتصال (DN ${dnm.join('/')})</h3><table><tr><th>تجهیز</th><th>نوع</th><th>PN</th></tr>`+[...by.values()].map(({o,pns})=>{const ff=FAM[o.family];return `<tr><td class="en">${goLink(o,esc(ff.id))}</td><td>${esc(ff.type_fa)}</td><td class="v">${[...pns].sort((a,b)=>a-b).join(' / ')}</td></tr>`}).join('')+`</table></div>`}}
+ return h}
 
 /* ---------------- compare ---------------- */
 function cmpPick(i){const s=state['s'+i]=state['s'+i]||{f:Object.keys(FAM)[0]};ensureSel(s,s.f);return s}
@@ -205,10 +276,10 @@ RC.qty=(i,v)=>{basket[i].qty=Math.max(1,parseInt(v)||1);saveB();render()};RC.del
 /* ---------------- exports (PDF / Excel / Word) ---------------- */
 function report(kind){
  if(kind==='one'){const f=FAM[state.f],r=findRec(state.f,state.var,state.pn,state.dn),vr=f.variants[state.var],z=zetaOf(f,r.pn,r.dn);
-  return {title:isPump(f)?`${f.type_en} ${f.id.replace('PUMP-','')} ${r.variant} — ${r.pn} rpm / Ø${r.dn}`:`${f.type_en} ${f.id} — ${isFit(f)?r.dims.size:'DN '+r.dn} / PN ${r.pn}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
+  return {title:isPump(f)?`${f.type_en} ${f.id.replace('PUMP-','')} ${r.variant} — ${r.pn} rpm / Ø${r.dn}`:`${f.type_en} ${f.id} — ${isFit(f)?r.dims.size:'DN '+r.dn}${r.pn?' / PN '+r.pn:''}`,sub:`${f.name_en} · ${vr.en}`,file:`RCatalog_${f.id}_DN${r.dn}_PN${r.pn}`,
    sections:[{title:'Dimensions / مشخصات ابعادی',head:['Symbol','Description','Value','Unit'],rows:vr.cols.map(k=>[f.dimdefs[k].sym,f.dimdefs[k].en+' / '+f.dimdefs[k].fa,fmt(r.dims[k]),f.dimdefs[k].unit]).concat([['Weight','Approx. weight / وزن تقریبی',fmt(r.weight_kg),'kg'],...(isPump(f)?[]:[['ζ','Loss coefficient, fully open / ضریب افت',z==null?'not in catalog':z,'']])])},
     {title:'Standards / استانداردها',head:['Standard'],rows:f.standards.map(s=>[s])},
-    ...(vr.img?[{title:'Dimensional drawing / نقشهٔ ابعادی',img:vr.img}]:[]),
+    ...(vr.img?[{title:isFit(f)?'Illustration / تصویر راهنما':'Dimensional drawing / نقشهٔ ابعادی',img:vr.img}]:[]),
     ...(isPump(f)?[{title:'Q-H curves (catalog points) / منحنی دبی-ارتفاع',img:pumpChart(f,r.variant,r.pn,r.dn)}]:[]),
     ...(vr.charts||[]).map(ch=>({title:ch.en+' / '+ch.fa,img:ch.img})),
     ...(z!=null?[{title:'Pressure drop chart (calculated) / نمودار افت فشار',img:pdChart(r.dn,z,state.q>0?state.q:0,r.pn)}]:[]),
@@ -220,7 +291,7 @@ function report(kind){
   rows:rows.map(x=>{const w=x.r?x.r.weight_kg:null;if(w)tw+=w*x.b.qty;return [x.i,`${x.f.id} — ${x.f.type_en}`,x.b.v,x.b.dn,x.b.pn,x.b.qty,fmt(w),w?fmt(w*x.b.qty):'—']}).concat([['','Total weight','','','','','',fmt(tw)]])}],foot:'Rostampour Catalog'}}
 function imgInfo(u){return new Promise(res=>{const im=new Image();im.onload=()=>res({w:im.naturalWidth,h:im.naturalHeight});im.onerror=()=>res({w:800,h:400});im.src=u})}
 function dataBytes(u){const p=u.split(',');const bin=atob(p[1]);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return {b,ext:/png/.test(p[0])?'png':'jpeg'}}
-RC.exp=async(t,k)=>{const rp=report(k),dt=new Date().toLocaleDateString('fa-IR');
+RC.exp=async(t,k)=>{await IMG.all();const rp=report(k),dt=new Date().toLocaleDateString('fa-IR');
  for(const s of rp.sections){if(s.img){s.info=await imgInfo(s.img)}}
  if(t==='xlsx'){const sh=[];rp.sections.forEach((s,i)=>{if(s.head){sh.push({name:(s.title.split('/')[0].trim())||'Sheet'+(i+1),rows:[[rp.title],[rp.sub],[],s.head].concat(s.rows,[[],[rp.foot]]),widths:s.head.map((_,j)=>j===1||j===2?40:16),images:[]})}});
   const imgs=rp.sections.filter(s=>s.img);if(imgs.length){const rows=[[rp.title],[]],im=[];let r=2;imgs.forEach(s=>{rows.push([s.title]);r++;const w=640,h=Math.round(w*s.info.h/s.info.w),d=dataBytes(s.img);im.push({bytes:d.b,ext:d.ext,row:r,w,h});const n=Math.ceil(h/20)+1;for(let q=0;q<n;q++)rows.push([]);r+=n;rows.push([]);r++});sh.push({name:'Drawings & charts',rows,widths:[40],images:im})}
