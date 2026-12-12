@@ -24,6 +24,19 @@ let basket=LS.get('rcat_basket',[]);
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=x=>x==null?'—':typeof x==='string'?x:(Math.round(x*1000)/1000).toString();
+const GROUPS=[
+ {id:'valves',fa:'شیرآلات',en:'Valves',subs:[{id:'ci',fa:'چدنی',en:'Cast / ductile iron'},{id:'upvc',fa:'UPVC',en:'UPVC'},{id:'steel',fa:'فولادی و استیل',en:'Steel & stainless'}]},
+ {id:'pumps',fa:'پمپ سانتریفیوژ',en:'Centrifugal Pumps',subs:[{id:'cf',fa:'پمپ سانتریفیوژ',en:'Centrifugal pumps'}]},
+ {id:'gensets',fa:'دیزل ژنراتور',en:'Diesel Generators',subs:[{id:'tad',fa:'موتور دیزل ژنراتور',en:'Diesel generator engines'}]},
+ {id:'compressors',fa:'کمپرسور هوا',en:'Air Compressors',subs:[{id:'air',fa:'کمپرسور هوا',en:'Air compressors'}]},
+ {id:'fasteners',fa:'پیچ و مهره',en:'Bolts & Nuts',subs:[{id:'ss',fa:'استیل',en:'Stainless'},{id:'galv',fa:'گالوانیزه',en:'Galvanized'},{id:'steel',fa:'فولادی',en:'Steel'}]},
+ {id:'fittings',fa:'لوله و اتصالات',en:'Pipes & Fittings',subs:[{id:'pe',fa:'PE',en:'Polyethylene'},{id:'upvc',fa:'UPVC',en:'UPVC'},{id:'ppr',fa:'PPR',en:'PPR'},{id:'grp',fa:'GRP',en:'GRP'},{id:'ss',fa:'استیل',en:'Stainless'},{id:'steel',fa:'فولادی',en:'Steel'}]}];
+function gOf(f){const c=f.category,i=f.id;
+ if(c==='valves')return['valves','ci'];if(/^PVC-(BV|CV|BFV|VLV)$/.test(i))return['valves','upvc'];
+ if(c==='pumps')return['pumps','cf'];if(c==='gensets')return['gensets','tad'];if(c==='compressors')return['compressors','air'];
+ if(c==='fasteners')return['fasteners','steel'];if(c==='pe')return['fittings','pe'];if(c==='pvc')return['fittings','upvc'];if(c==='ppr')return['fittings','ppr'];
+ if(c==='ss')return['fittings','ss'];if(i==='STL-SPG'||i==='STL-GRP')return['fittings','grp'];return['fittings','steel']}
+const grpName=f=>GROUPS.find(g=>g.id===gOf(f)[0]);
 const catName=id=>(CATS.find(c=>c.id===id)||{fa:id,en:id});
 const catLabel=c=>`${c.fa} <span class="en">(${c.en})</span>`;
 function famRecords(fid){return REC.filter(r=>r.family===fid)}
@@ -43,17 +56,18 @@ function home(){
  let h=`<div class="search"><input id="q" placeholder="جستجو: Gate Valve ، Butterfly ، BVF4 ، DN300 …" value="${esc(state.q||'')}"><button class="btn" onclick="RC.search()">جستجو</button></div>`;
  if(q){const hits=Object.values(FAM).filter(f=>[f.id,f.name_en,f.name_fa,f.type_en,f.type_fa,(f.keywords||[]).join(' ')].join(' ').toLowerCase().includes(q));
   h+=`<h2 class="sec">نتایج جستجو</h2>`+(hits.length?`<div class="grid">${hits.map(famTile).join('')}</div>`:`<div class="card na">موردی یافت نشد. فقط مدل‌های موجود در کاتالوگ‌های بارگذاری‌شده جستجو می‌شوند.</div>`)}
- h+=`<h2 class="sec">دسته‌ها <span class="en">(Categories)</span></h2><div class="grid">`+CATS.map(c=>{const n=Object.values(FAM).filter(f=>f.category===c.id).length;
-  return `<button class="tile ${n?'on':'off'}" onclick="RC.go('cat',{c:'${c.id}'})"><i>${n?n+' خانواده':'بارگذاری کاتالوگ'}</i><b>${catLabel(c)}</b><span>${n?'مشاهده مدل‌ها':'هنوز کاتالوگی بارگذاری نشده'}</span></button>`}).join('')+`</div>`;
+ h+=`<h2 class="sec">دسته‌ها <span class="en">(Categories)</span></h2><div class="grid">`+GROUPS.map(c=>{const n=Object.values(FAM).filter(f=>gOf(f)[0]===c.id).length;
+  return `<button class="tile ${n?'on':'off'}" onclick="RC.go('cat',{c:'${c.id}'})"><i>${n?n+' خانواده':'بارگذاری کاتالوگ'}</i><b>${catLabel(c)}</b><span>${n?c.subs.map(x=>x.fa).join(' · '):'هنوز کاتالوگی بارگذاری نشده'}</span></button>`}).join('')+`</div>`;
  h+=`<h2 class="sec">ابزارها</h2><div class="row"><button class="btn y" onclick="RC.go('compare')">مقایسهٔ دو مدل</button><button class="btn o" onclick="RC.importDlg()">بارگذاری کاتالوگ جدید (JSON)</button><button class="btn o" onclick="RC.go('basket')">سبد پروژه و BOM</button></div>`;
  app.innerHTML=h;const qi=$('#q');qi.addEventListener('keydown',e=>{if(e.key==='Enter')RC.search()})}
 RC.search=()=>{state.q=$('#q').value.trim();render()};
 function famTile(f){return `<button class="tile on" onclick="RC.go('family',{f:'${f.id}'})"><i>${esc(f.id)}</i><b>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span></b><span class="en">${esc(f.name_en)}</span></button>`}
-function cat(){const c=catName(state.c),fs=Object.values(FAM).filter(f=>f.category===state.c);
+function cat(){const c=GROUPS.find(g=>g.id===state.c)||{id:state.c,fa:state.c,en:'',subs:[]},fs=Object.values(FAM).filter(f=>gOf(f)[0]===state.c);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › ${catLabel(c)}</div>`;
  if(state.c==='pumps'&&fs.length)h+=dutyCard();
  if(state.c==='gensets'&&fs.length)h+=genSelCard();
- h+=fs.length?`<div class="grid">${fs.map(famTile).join('')}</div>`:`<div class="card"><h3>کاتالوگی برای این دسته بارگذاری نشده</h3>فایل داده (JSON) این کاتالوگ را بارگذاری کنید؛ پس از آن مدل‌ها و سازگاری خودکار با سایر دسته‌ها فعال می‌شود.<div class="row" style="margin-top:8px"><button class="btn" onclick="RC.importDlg()">بارگذاری کاتالوگ</button></div></div>`;
+ if(c.subs.length>1||!fs.length){h+=c.subs.map(sb=>{const l=fs.filter(f=>gOf(f)[1]===sb.id);return `<h2 class="sec">${sb.fa} <span class="en">(${sb.en})</span></h2>`+(l.length?`<div class="grid">${l.map(famTile).join('')}</div>`:`<div class="card na">کاتالوگی برای این زیرمجموعه هنوز بارگذاری نشده است.</div>`)}).join('')}
+ else h+=`<div class="grid">${fs.map(famTile).join('')}</div>`;
  app.innerHTML=h}
 
 
@@ -151,7 +165,7 @@ function kvOf(f,pn,dn){const r=recOf(f,pn,dn);if(r&&r.dims&&typeof r.dims.kv==='
 function pnTxt(f,p){if(isGen(f))return p+' rpm';return p===0?(f.pn_all_label||'همهٔ PN'):(f.pn_prefix||'PN ')+p}
 function A(dn){return Math.PI/4*(dn/1000)**2}
 function family(){const f=FAM[state.f];if(!f){return home()}
- const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=catName(f.category);
+ const s=state;const {vars,pns,dns}=ensureSel(s,f.id);const r=findRec(f.id,s.var,s.pn,s.dn);const c=grpName(f);
  let h=`<div class="bc"><a onclick="RC.go('home')">خانه</a> › <a onclick="RC.go('cat',{c:'${c.id}'})">${c.fa}</a> › ${esc(f.type_fa)} › <b>${esc(f.id)}</b></div>`;
  h+=`<div class="card"><h3>${esc(f.type_fa)} <span class="en">(${esc(f.type_en)})</span> — <span class="en">${esc(f.name_en)}</span></h3><div class="src">محدوده: <span class="en">${esc(f.dn_range)} / ${esc(f.pn_range)}</span></div></div>`;
  h+=`<div class="pick">`+sel('sv',isPump(f)?'مدل پمپ (Model)':isPipe(f)?'رده SDR':isFit(f)?'نوع قطعه (Fitting)':isGen(f)?'مدل موتور (Model)':'نوع عملگر (Actuator)',vars.map(v=>({v,t:vN(f,v)})),s.var,'RC.pick()')+sel('spn',isPump(f)||isGen(f)?'دور موتور (rpm)':isPipe(f)?'فشار نامی PE100 (bar)':'فشار نامی (PN)',pns.map(p=>({v:p,t:isPump(f)||isGen(f)?p+' rpm':pnTxt(f,p)})),s.pn,'RC.pick()')+sel('sdn',isPump(f)?'قطر پروانه (mm)':isPipe(f)?'قطر خارجی OD (mm)':isFit(f)?'اندازه (Size)':isGen(f)?'رتبهٔ توان (Rating)':'سایز (DN)',dns.map(d=>({v:d,t:isFit(f)||isGen(f)?((REC.find(x=>x.family===f.id&&x.variant===s.var&&x.dn===d)||{dims:{}}).dims.size||d):isPump(f)?'Ø'+d:isPipe(f)?'OD '+d:'DN '+d})),s.dn,'RC.pick()')+`</div>`;
@@ -277,7 +291,7 @@ function dnTxtC(f,v,d){const x=REC.find(q=>q.family===f.id&&q.variant===v&&q.dn=
 function cmpLbl(f){return isPump(f)?['مدل پمپ','دور (rpm)','قطر پروانه']:isPipe(f)?['رده SDR','فشار PE100','قطر خارجی OD']:isFit(f)?['نوع قطعه','فشار (PN)','اندازه']:isFast(f)?['نوع/استاندارد','فشار (PN)','اندازه']:f.category==='gensets'?['مدل موتور','دور (rpm)','رتبهٔ توان']:['عملگر','PN','DN']}
 function cmpSel(i){const s=cmpPick(i),f=FAM[s.f],{vars,pns,dns}=ensureSel(s,s.f),L=cmpLbl(f);
  const fams=Object.values(FAM).sort((a,b)=>(a.category||'').localeCompare(b.category||''));
- return `<div class="card"><h3>مدل ${i}</h3><div class="pick">`+sel('f'+i,'خانواده',fams.map(x=>({v:x.id,t:catName(x.category)+' · '+x.id+' — '+x.type_en})),s.f,`RC.cp(${i},'f')`)+sel('v'+i,L[0],vars.map(v=>({v,t:vN(f,v)||v})),s.var,`RC.cp(${i},'v')`)+(pns.length>1||pns[0]!==0?sel('p'+i,L[1],pns.map(p=>({v:p,t:isPump(f)||f.category==='gensets'?p+' rpm':pnTxt(f,p)})),s.pn,`RC.cp(${i},'p')`):'')+sel('d'+i,L[2],dns.map(d=>({v:d,t:dnTxtC(f,s.var,d)})),s.dn,`RC.cp(${i},'d')`)+`</div></div>`}
+ return `<div class="card"><h3>مدل ${i}</h3><div class="pick">`+sel('f'+i,'خانواده',fams.map(x=>({v:x.id,t:grpName(x).fa+' · '+x.id+' — '+x.type_en})),s.f,`RC.cp(${i},'f')`)+sel('v'+i,L[0],vars.map(v=>({v,t:vN(f,v)||v})),s.var,`RC.cp(${i},'v')`)+(pns.length>1||pns[0]!==0?sel('p'+i,L[1],pns.map(p=>({v:p,t:isPump(f)||f.category==='gensets'?p+' rpm':pnTxt(f,p)})),s.pn,`RC.cp(${i},'p')`):'')+sel('d'+i,L[2],dns.map(d=>({v:d,t:dnTxtC(f,s.var,d)})),s.dn,`RC.cp(${i},'d')`)+`</div></div>`}
 RC.cp=(i,k)=>{const s=state['s'+i];if(k==='f'){s.f=$('#f'+i).value;delete s.var;delete s.pn;delete s.dn}else if(k==='v'){s.var=$('#v'+i).value}else if(k==='p')s.pn=+$('#p'+i).value;else s.dn=+$('#d'+i).value;render()};
 function cmpName(s){const f=FAM[s.f],r=findRec(s.f,s.var,s.pn,s.dn);return `${s.f} · ${s.var} · ${dnTxtC(f,s.var,s.dn)}${isPump(f)||isGen(f)?' · '+s.pn+' rpm':s.pn?' · PN '+s.pn:''}`}
 function compare(){if(state.a&&!state.s1){state.s1={f:state.a.f,var:state.a.v,pn:state.a.pn,dn:state.a.dn}}
