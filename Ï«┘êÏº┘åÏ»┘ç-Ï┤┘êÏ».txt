@@ -1,0 +1,1 @@
+Catalog v0.17.0 (آنلاین): این فایل‌ها (app.js, style.css, data.js, sw.js, README-FA.txt) را روی فایل‌های قبلی در GitHub آپلود کنید.

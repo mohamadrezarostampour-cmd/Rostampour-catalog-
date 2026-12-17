@@ -73,3 +73,4 @@ body.locked #login{display:flex}body.locked header.top,body.locked main,body.loc
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 
 .th{width:64px;height:48px;object-fit:contain;background:#fff;border:1px solid #ead6d4;border-radius:6px}.fitimg{max-width:260px;background:#fff;padding:6px;border:1px solid #ead6d4;border-radius:10px}.okc{color:#1b6b2a;font-weight:800}.warn{color:#7E100D;font-weight:800}
+h3.sec3{color:#7E100D;font-size:15px;margin:12px 0 6px;border-right:4px solid #FEF650;padding-right:8px}
