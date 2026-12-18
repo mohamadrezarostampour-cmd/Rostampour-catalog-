@@ -74,3 +74,13 @@ body.locked #login{display:flex}body.locked header.top,body.locked main,body.loc
 
 .th{width:64px;height:48px;object-fit:contain;background:#fff;border:1px solid #ead6d4;border-radius:6px}.fitimg{max-width:260px;background:#fff;padding:6px;border:1px solid #ead6d4;border-radius:10px}.okc{color:#1b6b2a;font-weight:800}.warn{color:#7E100D;font-weight:800}
 h3.sec3{color:#7E100D;font-size:15px;margin:12px 0 6px;border-right:4px solid #FEF650;padding-right:8px}
+
+/* ---- ux-fixes 0.17.1: small-screen header, touch targets, focus ring, reduced motion (palette untouched) ---- */
+header.top{flex-wrap:wrap;min-width:0}
+header.top>*{min-width:0}
+@media (max-width:420px){header.top{padding:10px 12px;gap:8px}header.top b{font-size:18px}.search{max-width:100%}}
+.search input{min-width:0}
+main,#app{max-width:100%;overflow-x:clip}
+.pill,.btn{min-height:40px}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
