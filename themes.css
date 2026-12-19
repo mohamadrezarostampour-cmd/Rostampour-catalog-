@@ -1,0 +1,19 @@
+/* Rostampour Catalog — 3 optional dark colour themes (default Vermin Red / Snowy White / Citrus Yellow unchanged) */
+html[data-palette="forest"]{--red:#2b7a5c;--red2:#4fae88;--ink:#eaf3ee;--white:#0d1f17;--yel:#c9a45c;--tint:rgba(9,24,18,.9);--mut:#9db5a8;--line:rgba(170,210,190,.26);--bg:#07120d;--hl:#7fd0ac;--surf:#0d1f17}
+html[data-palette="sapphire"]{--red:#2c5fae;--red2:#5b9be6;--ink:#eaf1ff;--white:#0b1830;--yel:#cfa66a;--tint:rgba(8,20,45,.9);--mut:#9db3d8;--line:rgba(160,195,245,.27);--bg:#060c1b;--hl:#8db8f0;--surf:#0b1830}
+html[data-palette="terracotta"]{--red:#b0522e;--red2:#e0825a;--ink:#f6ece6;--white:#1d110b;--yel:#d9b27a;--tint:rgba(27,15,10,.9);--mut:#c4a89a;--line:rgba(240,195,170,.26);--bg:#110a07;--hl:#eea585;--surf:#1d110b}
+html[data-palette] body{background:radial-gradient(900px 500px at 15% 0,rgba(255,255,255,.05),transparent),radial-gradient(900px 600px at 95% 100%,var(--red),transparent 85%),var(--bg);color:var(--ink)}
+html[data-palette] .card,html[data-palette] .chip,html[data-palette] .search input,html[data-palette] .btn.o,html[data-palette] dialog,html[data-palette] .calc input{background:var(--surf);color:var(--ink)}
+html[data-palette] .fit{background:var(--tint);color:var(--ink)}
+html[data-palette] h2.sec,html[data-palette] .card h3,html[data-palette] th,html[data-palette] .bc a,html[data-palette] .sel select,html[data-palette] .btn.o,html[data-palette] h3.sec3,html[data-palette] [style*="7E100D"]{color:var(--hl)!important}
+html[data-palette] .chip.on,html[data-palette] .pill,html[data-palette] .btn.y,html[data-palette] .tile i,html[data-palette] .dg div.big{color:#1a1409}
+html[data-palette] .btn.o{border-color:var(--hl)}
+html[data-palette] .search input:focus{border-color:var(--yel)}
+html[data-palette] .tile{color:var(--ink)}
+html[data-palette] .tile.on,html[data-palette] .btn{color:#fff}
+html[data-palette] .th,html[data-palette] .fitimg,html[data-palette] .chartimg{background:#fff}
+html[data-palette] .lbox{background:var(--surf);color:var(--ink)}
+html[data-palette] .lbox input{background:rgba(255,255,255,.06);color:var(--ink);border-color:var(--line)}
+html[data-palette] .lbox label,html[data-palette] .lsub{color:var(--mut)}
+html[data-palette] #login{background:linear-gradient(140deg,var(--bg),var(--red))}
+html[data-palette] .pal-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--yel);background:linear-gradient(135deg,var(--red2) 0 55%,var(--bg) 55%);vertical-align:middle;margin-inline-start:6px}
